@@ -8,10 +8,11 @@ use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitRunner};
 use crate::log::Logger;
-use crate::model::{AttachGroup, LockAction, Relation, ShareOutcome, Side};
+use crate::model::{AttachGroup, FileStatus, LockAction, Relation, ShareOutcome, Side};
 use crate::paths::AppPaths;
 use crate::services::attach;
 use crate::services::first_commit;
+use crate::services::history;
 use crate::services::project::{self, FolderKind, ProjectConfig};
 use crate::services::push;
 use crate::services::settings::{self, Settings};
@@ -392,6 +393,30 @@ fn switching_projects_keeps_each_share_list() {
     assert_eq!(recent.len(), 2);
     assert!(recent[0].ends_with("left"));
     assert!(recent[1].ends_with("right"));
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn root_commit_history_lists_real_files() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("hist", &git);
+    let project = root.join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("fềđuaw.gf"), "abc\n").unwrap();
+    fs::write(project.join("test1.dd"), "one\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    first_commit::create_first(&ctx, &[], &|_| {}, &|_, _| LockAction::Skip).unwrap();
+
+    let rows = history::list(&ctx, &[]).unwrap();
+    assert_eq!(rows.len(), 1);
+    let files = history::files(&ctx, &rows[0].oid).unwrap();
+    let paths: Vec<_> = files.iter().map(|file| file.path.as_str()).collect();
+    assert!(paths.contains(&"fềđuaw.gf"), "{paths:?}");
+    assert!(paths.contains(&"test1.dd"), "{paths:?}");
+    assert!(paths.contains(&".gitignore"), "{paths:?}");
+    assert!(files.iter().all(|file| file.status == FileStatus::Added), "{files:?}");
+    let diff = history::diff(&ctx, &rows[0].oid, "test1.dd", FileStatus::Added).unwrap();
+    assert!(diff.lines.iter().any(|line| line.text.contains("one")), "{diff:?}");
     let _ = crate::util::remove_dir_force(&root);
 }
 

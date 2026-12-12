@@ -111,10 +111,18 @@ pub fn files(ctx: &Ctx, oid: &str) -> Result<Vec<WorkFile>, AppError> {
         )?
     } else {
         ctx.git.run(
-            GitCall::new(["diff-tree", "--root", "--name-status", "-r", "-z", oid])
-                .worktree(false)
-                .log(LogMode::OnError)
-                .ok_codes(&[0, 1]),
+            GitCall::new([
+                "diff-tree",
+                "--root",
+                "--no-commit-id",
+                "--name-status",
+                "-r",
+                "-z",
+                oid,
+            ])
+            .worktree(false)
+            .log(LogMode::OnError)
+            .ok_codes(&[0, 1]),
         )?
     };
     if output.code > 1 {

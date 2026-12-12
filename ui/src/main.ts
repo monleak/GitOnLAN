@@ -64,6 +64,47 @@ function mid(text: string, max = 48) {
   return `${text.slice(0, keep)}…${text.slice(text.length - keep)}`;
 }
 
+let titleWatch: ResizeObserver | null = null;
+
+function fitTitlePath(node: HTMLElement) {
+  const full = node.dataset.full || "";
+  const copy = node.parentElement;
+  if (!full || !copy) return;
+  node.style.width = "";
+  node.textContent = full;
+  const limit = copy.clientWidth;
+  if (limit < 8 || node.scrollWidth <= limit + 1) return;
+  let lo = 1;
+  let hi = full.length - 1;
+  let best = 1;
+  while (lo <= hi) {
+    const count = (lo + hi) >> 1;
+    node.style.width = `${limit}px`;
+    node.textContent = mid(full, count);
+    if (node.scrollWidth <= limit + 1) {
+      best = count;
+      lo = count + 1;
+    } else hi = count - 1;
+  }
+  node.style.width = "";
+  node.textContent = mid(full, best);
+}
+
+function watchTitlePath() {
+  titleWatch?.disconnect();
+  titleWatch = null;
+  const path = document.querySelector<HTMLElement>(".project-path[data-full]");
+  const bar = document.querySelector(".top");
+  if (!path || !bar) return;
+  const fit = () => fitTitlePath(path);
+  fit();
+  titleWatch = new ResizeObserver(fit);
+  titleWatch.observe(bar);
+  void document.fonts.ready.then(() => {
+    if (path.isConnected) fitTitlePath(path);
+  });
+}
+
 function hostOf(share: string) {
   const text = share.replaceAll("\\", "/").replace(/^\/\/\?\/UNC\//i, "//");
   const unc = text.match(/^\/\/([^/]+)/);
@@ -241,6 +282,7 @@ function paint() {
     const node = document.querySelector<HTMLElement>(`[data-scroll="${CSS.escape(key)}"]`);
     if (node) node.scrollTop = top;
   });
+  watchTitlePath();
 }
 
 function build() {
@@ -294,14 +336,20 @@ function header(snap: Snapshot) {
   titles.dataset.tauriDragRegion = "false";
   titles.tabIndex = 0;
   titles.setAttribute("role", "button");
-  titles.append(el("div", "project-name", snap.projectName || s()["app.title"]), el("div", "project-path", snap.projectPath ? mid(snap.projectPath, 64) : s()["welcome.need_folder"]));
+  const copy = el("div", "title-copy");
+  const path = el("div", "project-path", snap.projectPath || s()["welcome.need_folder"]);
+  if (snap.projectPath) path.dataset.full = snap.projectPath;
+  copy.append(el("div", "project-name", snap.projectName || s()["app.title"]), path);
+  const caret = el("span", "caret");
+  caret.setAttribute("aria-hidden", "true");
+  titles.append(copy, caret);
   if (snap.projectPath) titles.title = snap.projectPath;
   bindTitle(titles, () => { if (!ui.busy) folderPop(titles); });
   const tools = el("div", "tools");
   const row = el("div", "tool-row");
   row.append(branchChip(snap), countChip("pull", snap), countChip("push", snap), windowButtons());
   tools.append(row);
-  node.append(titles, tools);
+  node.append(titles, el("div", "title-gap"), tools);
   return node;
 }
 
