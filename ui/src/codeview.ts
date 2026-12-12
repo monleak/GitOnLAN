@@ -32,61 +32,293 @@ export function codeLines(diff: { text: string; lines?: CodeLine[] }): CodeLine[
   return linesFromText(diff.text);
 }
 
+const SPLIT_ENTER = 840;
+const SPLIT_LEAVE = 780;
+
+export interface DiffLabels {
+  before: string;
+  after: string;
+}
+
+interface Slot {
+  line: CodeLine;
+  index: number;
+}
+
+type Band =
+  | { t: "hunk"; text: string }
+  | { t: "gap" }
+  | { t: "more"; text: string }
+  | { t: "pair"; left: Slot | null; right: Slot | null };
+
+interface Spec {
+  lines: CodeLine[];
+  path: string;
+  more: string;
+  labels: DiffLabels;
+  mode: "" | "one" | "split";
+}
+
+const specs = new Map<HTMLElement, Spec>();
+const watches = new Map<HTMLElement, ResizeObserver>();
+const pending = new Set<HTMLElement>();
+
+export function mountCode(host: HTMLElement, lines: CodeLine[], path: string, more: string, labels: DiffLabels) {
+  specs.set(host, { lines, path, more, labels, mode: "" });
+  pending.add(host);
+  if (host.isConnected) flushCode();
+  else requestAnimationFrame(() => flushCode());
+}
+
+export function clearCode(host: HTMLElement) {
+  pending.delete(host);
+  specs.delete(host);
+  const watch = watches.get(host);
+  if (watch) {
+    watch.disconnect();
+    watches.delete(host);
+  }
+  delete host.dataset.diffMode;
+  host.classList.remove("is-split");
+}
+
+export function flushCode() {
+  for (const [host, watch] of watches) {
+    if (!host.isConnected) {
+      watch.disconnect();
+      watches.delete(host);
+      specs.delete(host);
+    }
+  }
+  for (const host of [...pending]) {
+    if (!host.isConnected) continue;
+    pending.delete(host);
+    paintCode(host, true);
+  }
+}
+
+function paintCode(host: HTMLElement, force: boolean) {
+  const spec = specs.get(host);
+  if (!spec || !host.isConnected) return;
+  const split = spec.mode === "split" ? host.clientWidth >= SPLIT_LEAVE : host.clientWidth >= SPLIT_ENTER;
+  const mode = split ? "split" : "one";
+  if (!force && spec.mode === mode) return;
+  const top = readTop(host);
+  spec.mode = mode;
+  host.dataset.diffMode = mode;
+  host.classList.toggle("is-split", split);
+  const key = host.dataset.scroll || host.dataset.scrollKey || "";
+  if (key) host.dataset.scrollKey = key;
+  host.replaceChildren(split ? renderSplit(spec.lines, spec.path, spec.more, spec.labels) : renderCode(spec.lines, spec.path, spec.more));
+  if (split) {
+    if (key) delete host.dataset.scroll;
+    const before = host.querySelector<HTMLElement>(".code-side.before .side-body");
+    const after = host.querySelector<HTMLElement>(".code-side.after .side-body");
+    if (before && after) {
+      if (key) after.dataset.scroll = key;
+      before.scrollTop = top;
+      after.scrollTop = top;
+      wireSync(before, after);
+    }
+  } else if (key) {
+    host.dataset.scroll = key;
+    host.scrollTop = top;
+  }
+  if (!watches.has(host)) {
+    const watch = new ResizeObserver(() => paintCode(host, false));
+    watches.set(host, watch);
+    watch.observe(host);
+  }
+}
+
+function readTop(host: HTMLElement) {
+  const key = host.dataset.scroll || host.dataset.scrollKey || "";
+  if (key && host.dataset.scroll === key) return host.scrollTop;
+  if (key) {
+    const node = host.querySelector<HTMLElement>(`[data-scroll="${CSS.escape(key)}"]`);
+    if (node) return node.scrollTop;
+  }
+  const side = host.querySelector<HTMLElement>(".code-side.after .side-body");
+  return side ? side.scrollTop : host.scrollTop;
+}
+
+function wireSync(before: HTMLElement, after: HTMLElement) {
+  let lock = false;
+  const link = (from: HTMLElement, to: HTMLElement) => {
+    from.addEventListener("scroll", () => {
+      if (lock) return;
+      lock = true;
+      if (to.scrollTop !== from.scrollTop) to.scrollTop = from.scrollTop;
+      lock = false;
+    });
+  };
+  link(before, after);
+  link(after, before);
+  before.addEventListener("wheel", (event) => {
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    after.scrollTop += event.deltaY;
+    event.preventDefault();
+  }, { passive: false });
+}
+
 export function renderCode(lines: CodeLine[], path: string, more: string) {
   const view = document.createElement("div");
   view.className = "codeview";
   const marks = wordMarks(lines);
-  let carry: Carry = "none";
   const family = familyOf(path);
   const ext = extension(path);
+  const carry = { v: "none" as Carry };
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     if (line.kind === "gap") {
-      const gap = document.createElement("div");
-      gap.className = "code-gap";
-      view.append(gap);
-      carry = "none";
+      appendGap(view);
+      carry.v = "none";
       continue;
     }
     if (line.kind === "hunk") {
-      const row = document.createElement("div");
-      row.className = "code-row hunk";
-      const label = document.createElement("span");
-      label.textContent = line.text ? `… ${line.text}` : "…";
-      row.append(label);
-      view.append(row);
-      carry = "none";
+      appendHunk(view, line.text, true);
+      carry.v = "none";
       continue;
     }
-    const row = document.createElement("div");
-    row.className = `code-row ${line.kind}`;
-    const ln = document.createElement("span");
-    ln.className = "ln";
-    ln.textContent = shownNo(line);
-    const sig = document.createElement("span");
-    sig.className = `sig ${line.kind}`;
-    sig.textContent = line.kind === "add" ? "+" : line.kind === "del" ? "-" : "";
-    const src = document.createElement("span");
-    src.className = "src";
-    const lexed = lexLine(family, ext, line.text, carry);
-    carry = lexed.carry;
-    fillSource(src, line.text, lexed.toks, marks.get(index) ?? []);
-    row.append(ln, sig, src);
-    view.append(row);
+    appendCodeRow(view, line, index, marks, family, ext, carry, "one");
   }
-  if (more) {
-    const row = document.createElement("div");
-    row.className = "code-row hunk";
-    const label = document.createElement("span");
-    label.textContent = more;
-    row.append(label);
-    view.append(row);
-  }
+  if (more) appendHunk(view, more, false);
   return view;
 }
 
-function shownNo(line: CodeLine) {
-  const no = line.kind === "del" ? line.oldNo : line.newNo;
+function renderSplit(lines: CodeLine[], path: string, more: string, labels: DiffLabels) {
+  const view = document.createElement("div");
+  view.className = "codeview split";
+  const marks = wordMarks(lines);
+  const family = familyOf(path);
+  const ext = extension(path);
+  const rows = bands(lines, more);
+  view.append(sideColumn("before", labels.before, rows, marks, family, ext, "old"), sideColumn("after", labels.after, rows, marks, family, ext, "new"));
+  return view;
+}
+
+function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new") {
+  const column = document.createElement("div");
+  column.className = `code-side ${name}`;
+  const cap = document.createElement("div");
+  cap.className = "side-cap";
+  cap.textContent = label;
+  const body = document.createElement("div");
+  body.className = "side-body";
+  column.append(cap, body);
+  const carry = { v: "none" as Carry };
+  for (const row of rows) {
+    if (row.t === "hunk") {
+      appendHunk(body, row.text, true);
+      carry.v = "none";
+      continue;
+    }
+    if (row.t === "more") {
+      appendHunk(body, row.text, false);
+      carry.v = "none";
+      continue;
+    }
+    if (row.t === "gap") {
+      appendGap(body);
+      carry.v = "none";
+      continue;
+    }
+    const slot = side === "old" ? row.left : row.right;
+    if (!slot) {
+      appendPad(body);
+      continue;
+    }
+    appendCodeRow(body, slot.line, slot.index, marks, family, ext, carry, side);
+  }
+  return column;
+}
+
+function bands(lines: CodeLine[], more: string) {
+  const out: Band[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line.kind === "gap") {
+      out.push({ t: "gap" });
+      index += 1;
+      continue;
+    }
+    if (line.kind === "hunk") {
+      out.push({ t: "hunk", text: line.text });
+      index += 1;
+      continue;
+    }
+    if (line.kind === "del" || line.kind === "add") {
+      const dels: Slot[] = [];
+      const adds: Slot[] = [];
+      if (line.kind === "del") {
+        while (index < lines.length && lines[index].kind === "del") {
+          dels.push({ line: lines[index], index });
+          index += 1;
+        }
+      }
+      while (index < lines.length && lines[index].kind === "add") {
+        adds.push({ line: lines[index], index });
+        index += 1;
+      }
+      const count = Math.max(dels.length, adds.length);
+      for (let slot = 0; slot < count; slot += 1) out.push({ t: "pair", left: dels[slot] ?? null, right: adds[slot] ?? null });
+      continue;
+    }
+    const slot = { line, index };
+    out.push({ t: "pair", left: slot, right: slot });
+    index += 1;
+  }
+  if (more) out.push({ t: "more", text: more });
+  return out;
+}
+
+function appendCodeRow(parent: HTMLElement, line: CodeLine, index: number, marks: Map<number, Array<[number, number]>>, family: Family, ext: string, carry: { v: Carry }, side: "old" | "new" | "one") {
+  const row = document.createElement("div");
+  row.className = `code-row ${line.kind}`;
+  const ln = document.createElement("span");
+  ln.className = "ln";
+  ln.textContent = shownNo(line, side);
+  const sig = document.createElement("span");
+  sig.className = `sig ${line.kind}`;
+  sig.textContent = line.kind === "add" ? "+" : line.kind === "del" ? "-" : "";
+  const src = document.createElement("span");
+  src.className = "src";
+  const lexed = lexLine(family, ext, line.text, carry.v);
+  carry.v = lexed.carry;
+  fillSource(src, line.text, lexed.toks, marks.get(index) ?? []);
+  row.append(ln, sig, src);
+  parent.append(row);
+}
+
+function appendPad(parent: HTMLElement) {
+  const row = document.createElement("div");
+  row.className = "code-row pad";
+  for (const name of ["ln", "sig", "src"]) {
+    const span = document.createElement("span");
+    span.className = name;
+    row.append(span);
+  }
+  parent.append(row);
+}
+
+function appendHunk(parent: HTMLElement, text: string, mark: boolean) {
+  const row = document.createElement("div");
+  row.className = "code-row hunk";
+  const label = document.createElement("span");
+  label.textContent = mark ? (text ? `… ${text}` : "…") : text;
+  row.append(label);
+  parent.append(row);
+}
+
+function appendGap(parent: HTMLElement) {
+  const gap = document.createElement("div");
+  gap.className = "code-gap";
+  parent.append(gap);
+}
+
+function shownNo(line: CodeLine, side: "old" | "new" | "one") {
+  const no = side === "old" ? line.oldNo : side === "new" ? line.newNo : line.kind === "del" ? line.oldNo : line.newNo;
   return no ? String(no) : "";
 }
 

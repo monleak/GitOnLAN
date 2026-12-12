@@ -14,11 +14,34 @@ pub fn push_all(
     ctx: &Ctx,
     choice: &dyn Fn(&str, &LockInfo) -> LockAction,
 ) -> Result<PushReport, AppError> {
+    push_listed(ctx, &[], choice)
+}
+
+/// `only` rỗng thì đẩy mọi ổ đã khai. Có danh sách thì chỉ đẩy các đường dẫn đó.
+pub fn push_listed(
+    ctx: &Ctx,
+    only: &[String],
+    choice: &dyn Fn(&str, &LockInfo) -> LockAction,
+) -> Result<PushReport, AppError> {
     git::require_writable(&ctx.git)?;
     if !git::on_branch(&ctx.git) {
         return Err(AppError::NotOnMain);
     }
-    let shares = ctx.read_config().shares;
+    let known = ctx.read_config().shares;
+    let wanted: Vec<String> = if only.is_empty() {
+        known.clone()
+    } else {
+        only.iter()
+            .filter(|url| known.iter().any(|have| have == *url))
+            .cloned()
+            .collect()
+    };
+    let mut shares = Vec::new();
+    for share in wanted {
+        if !shares.contains(&share) {
+            shares.push(share);
+        }
+    }
     if shares.is_empty() {
         return Err(AppError::NoShares);
     }

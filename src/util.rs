@@ -432,16 +432,11 @@ pub fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8192).any(|b| *b == 0)
 }
 
-/// Turns a Git diff into the lines a person reads: removed, added, and context.
-/// Drops `diff --git`, `index`, and the `---` / `+++` file headers. A hunk that
-/// names a function becomes one `…` line. Headers are only dropped before the
-/// first hunk, so a deleted line that starts with `--` stays.
-pub fn present_diff(raw: &str) -> String {
-    render_presented(&trim_gaps(present_lines(raw)))
-}
-
-/// Same lines as [`present_diff`], plus the old and new line numbers from each
-/// `@@` header. A new file starts at line 1 on the added side.
+/// Parsed diff lines, with the old and new line numbers from each `@@` header.
+/// A new file starts at line 1 on the added side. `diff --git`, `index`, and
+/// the `---` / `+++` file headers are dropped. A hunk that names a function
+/// becomes one hunk line. Headers are only dropped before the first hunk, so a
+/// deleted line that starts with `--` stays.
 pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
     let mut out = Vec::new();
     let mut seen_hunk = false;
@@ -816,6 +811,10 @@ mod tests {
         assert!(share_ref(r"\\MAY-1\dev\quan-ly.git").starts_with("refs/gitonlan/shares/"));
     }
 
+    fn shown(raw: &str) -> String {
+        finish_diff(present_lines(raw)).0
+    }
+
     #[test]
     fn present_diff_keeps_code_and_drops_git_headers() {
         let raw = "\
@@ -832,7 +831,7 @@ index 111..222 100644
          Save();
 \\ No newline at end of file
 ";
-        let text = present_diff(raw);
+        let text = shown(raw);
         assert!(!text.contains("diff --git"));
         assert!(!text.contains("index "));
         assert!(!text.contains("--- a/"));
@@ -852,7 +851,7 @@ index 111..222 100644
 ---- keep
 --- also keep
 ";
-        let text = present_diff(raw);
+        let text = shown(raw);
         assert!(text.contains("---- keep"));
         assert!(text.contains("--- also keep"));
         assert!(!text.contains("--- a/"));
@@ -870,7 +869,7 @@ rename to Bar.cs
 @@ -8,2 +8,2 @@
  c
 ";
-        let text = present_diff(raw);
+        let text = shown(raw);
         assert!(text.starts_with("\u{2026} Foo.cs \u{2192} Bar.cs\n"));
         assert!(text.contains("-a\n"));
         assert!(text.contains("+b\n"));
@@ -935,7 +934,7 @@ new file mode 100644
         assert_eq!(adds[0].old_no, None);
         assert_eq!(adds[0].new_no, Some(1));
         assert_eq!(adds[1].new_no, Some(2));
-        assert!(present_diff(raw).contains("+alpha\n+beta\n"));
+        assert!(shown(raw).contains("+alpha\n+beta\n"));
     }
 
     #[test]

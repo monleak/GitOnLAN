@@ -237,6 +237,18 @@
           "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the pick_project_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-project-file",
+          "markdownDescription": "Enables the pick_project_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_project_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-project-folder",
+          "markdownDescription": "Enables the pick_project_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_share command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-share",
@@ -277,6 +289,12 @@
           "type": "string",
           "const": "allow-pull-diff",
           "markdownDescription": "Enables the pull_diff command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pull_sources command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pull-sources",
+          "markdownDescription": "Enables the pull_sources command without any pre-configured scope."
         },
         {
           "description": "Enables the push_shares command without any pre-configured scope.",
@@ -333,6 +351,12 @@
           "markdownDescription": "Enables the send_commit command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_path_again command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-path-again",
+          "markdownDescription": "Enables the send_path_again command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_attach command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-attach",
@@ -367,6 +391,12 @@
           "type": "string",
           "const": "allow-snapshot",
           "markdownDescription": "Enables the snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_sending command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-sending",
+          "markdownDescription": "Enables the stop_sending command without any pre-configured scope."
         },
         {
           "description": "Enables the switch_branch command without any pre-configured scope.",
@@ -501,6 +531,18 @@
           "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
         },
         {
+          "description": "Denies the pick_project_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-project-file",
+          "markdownDescription": "Denies the pick_project_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_project_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-project-folder",
+          "markdownDescription": "Denies the pick_project_folder command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pick_share command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-share",
@@ -541,6 +583,12 @@
           "type": "string",
           "const": "deny-pull-diff",
           "markdownDescription": "Denies the pull_diff command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pull_sources command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pull-sources",
+          "markdownDescription": "Denies the pull_sources command without any pre-configured scope."
         },
         {
           "description": "Denies the push_shares command without any pre-configured scope.",
@@ -597,6 +645,12 @@
           "markdownDescription": "Denies the send_commit command without any pre-configured scope."
         },
         {
+          "description": "Denies the send_path_again command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-path-again",
+          "markdownDescription": "Denies the send_path_again command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_attach command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-attach",
@@ -631,6 +685,12 @@
           "type": "string",
           "const": "deny-snapshot",
           "markdownDescription": "Denies the snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_sending command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-sending",
+          "markdownDescription": "Denies the stop_sending command without any pre-configured scope."
         },
         {
           "description": "Denies the switch_branch command without any pre-configured scope.",

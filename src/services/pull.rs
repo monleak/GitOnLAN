@@ -35,6 +35,15 @@ pub struct PullOutcome {
     pub push: Option<PushReport>,
 }
 
+pub struct PullSource {
+    pub url: String,
+    pub host: String,
+    pub suggested: bool,
+    pub summary: String,
+    pub author: String,
+    pub when: String,
+}
+
 pub fn preview_next(ctx: &Ctx) -> Result<Option<PullPreview>, AppError> {
     let shares = shares_ahead(ctx)?;
     if shares.is_empty() {
@@ -286,6 +295,35 @@ pub fn shares_ahead(ctx: &Ctx) -> Result<Vec<String>, AppError> {
         }
     }
     Ok(ahead)
+}
+
+pub fn sources(ctx: &Ctx) -> Result<Vec<PullSource>, AppError> {
+    let shares = shares_ahead(ctx)?;
+    let best = newest_of(ctx, &shares)?;
+    let mut out = Vec::new();
+    for share in shares {
+        let tip = git::read_log(&ctx.git, &share_ref(&share), Some(1), false)
+            .ok()
+            .and_then(|mut rows| rows.pop());
+        out.push(PullSource {
+            suggested: best.as_deref() == Some(share.as_str()),
+            host: util::share_host(&share),
+            summary: tip
+                .as_ref()
+                .map(|tip| git::subject_of(&tip.message).to_string())
+                .unwrap_or_default(),
+            author: tip
+                .as_ref()
+                .map(|tip| tip.author.clone())
+                .unwrap_or_default(),
+            when: tip
+                .as_ref()
+                .map(|tip| util::format_local_time(&tip.when))
+                .unwrap_or_default(),
+            url: share,
+        });
+    }
+    Ok(out)
 }
 
 fn newest_of(ctx: &Ctx, shares: &[String]) -> Result<Option<String>, AppError> {

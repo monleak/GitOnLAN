@@ -45,6 +45,7 @@
     "allow-add-share",
     "allow-remove-share",
     "allow-preview-pull",
+    "allow-pull-sources",
     "allow-pull-diff",
     "allow-apply-pull",
     "allow-prepare-attach",

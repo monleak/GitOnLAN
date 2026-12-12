@@ -1,8 +1,8 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import * as api from "./api";
-import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, ShareRow, Snapshot, WorkFile } from "./api";
-import { codeLines, renderCode } from "./codeview";
+import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, PullSource, ShareRow, Snapshot, WorkFile } from "./api";
+import { clearCode, codeLines, flushCode, mountCode } from "./codeview";
 
 type Tab = "changes" | "history" | "shares";
 type Notice = { text: string; action: string } | null;
@@ -14,6 +14,8 @@ const ui = {
   commit: "",
   commitFile: "",
   share: "",
+  picked: new Set<string>(),
+  pushing: new Set<string>(),
   filter: "",
   split: 0.33,
   busy: false,
@@ -32,6 +34,8 @@ const ui = {
 
 let dirty = false;
 let saveTimer = 0;
+let snapSerial = 0;
+let commitRefresh = false;
 
 const appNode = () => document.getElementById("app")!;
 const popNode = () => document.getElementById("pop")!;
@@ -191,6 +195,7 @@ function outcomeText(item: Outcome | undefined) {
     empty: "shares.push.empty",
     unrelated: "shares.push.unrelated",
     locked: "shares.push.locked",
+    failed: "shares.push.failed",
   };
   return s()[keys[item.kind]] || s()["err.unknown"];
 }
@@ -209,11 +214,12 @@ function relationText(row: ShareRow) {
   return row.olderThan ? `${base}, ${fmt(s()["shares.rel.older"], [row.olderThan])}` : base;
 }
 
-function shareRows(snap: Snapshot): ShareRow[] {
-  if (snap.probed) return snap.rows;
-  return snap.shares.map((url) => ({
+type ListedShare = ShareRow & { pending: boolean };
+
+function blankShare(url: string): ListedShare {
+  return {
     url,
-    host: url,
+    host: hostOf(url),
     reachable: false,
     relation: "",
     olderThan: "",
@@ -224,7 +230,17 @@ function shareRows(snap: Snapshot): ShareRow[] {
     author: "",
     when: "",
     oid: "",
-  }));
+    pending: true,
+  };
+}
+
+function shareRows(snap: Snapshot): ListedShare[] {
+  const known = new Map(snap.rows.map((row) => [row.url, row]));
+  return snap.shares.map((url) => {
+    const row = known.get(url);
+    if (!snap.probed || !row) return blankShare(url);
+    return { ...row, host: row.host || hostOf(url), pending: false };
+  });
 }
 
 function banner(snap: Snapshot): Notice {
@@ -273,6 +289,7 @@ function paint() {
   });
   closePop();
   appNode().replaceChildren(build());
+  flushCode();
   if (focus) {
     const next = document.querySelector<HTMLInputElement>(`[data-focus="${CSS.escape(focus)}"]`);
     next?.focus();
@@ -374,8 +391,11 @@ function countChip(kind: "pull" | "push", snap: Snapshot) {
   button.append(el("span", "label", text));
   const enabled = onMain(snap) && snap.shares.length > 0 && !ui.busy;
   button.disabled = !enabled;
-  if (snap.watchWhen) button.title = fmt(s()["shares.last_read"], [snap.watchWhen]);
-  button.addEventListener("click", () => { if (kind === "pull") void doPull(""); else void doPush(); });
+  if (kind === "push") {
+    const hint = s()["toolbar.push_where"];
+    button.title = snap.watchWhen ? `${hint} · ${fmt(s()["shares.last_read"], [snap.watchWhen])}` : hint;
+  } else if (snap.watchWhen) button.title = fmt(s()["shares.last_read"], [snap.watchWhen]);
+  button.addEventListener("click", () => { if (kind === "pull") void guard(choosePull); else void showTab("shares"); });
   return button;
 }
 
@@ -457,7 +477,7 @@ function bannerBar(note: { text: string; action: string }) {
 
 async function bannerAct(action: string) {
   if (action === "shares") await showTab("shares");
-  else if (action === "pull") await doPull("");
+  else if (action === "pull") await guard(choosePull);
   else if (action === "rename") await renameNow();
   else if (action === "conflicts") await openConflicts();
 }
@@ -484,8 +504,15 @@ function fileList(snap: Snapshot) {
   if (!snap.files.length) list.append(el("div", "empty", s()["changes.empty"]));
   if (send.length) list.append(el("div", "group", fmt(s()["changes.will_send"], [String(send.length)])), ...send.map((file) => fileRow(file)));
   if (keep.length) list.append(el("div", "group", fmt(s()["changes.local_only"], [String(keep.length)])), ...keep.map((file) => fileRow(file)));
-  pane.append(list);
+  pane.append(list, excludeBar(snap));
   return pane;
+}
+
+function excludeBar(snap: Snapshot) {
+  const bar = el("div", "exclude-bar");
+  const off = ui.busy || snap.repo.foreign || !snap.repo.hasCommit;
+  bar.append(button("btn", s()["changes.stop"], () => { void guard(stopDialog); }, off, "minus"));
+  return bar;
 }
 
 function fileRow(file: WorkFile) {
@@ -514,7 +541,7 @@ function diffPane(title: string, status: string) {
   if (title) pane.append(codeHead(title, status));
   const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
-  scroll.append(diffBlock(title));
+  fillDiff(scroll, title);
   pane.append(scroll);
   return pane;
 }
@@ -528,14 +555,26 @@ function codeHead(path: string, status: string) {
   return head;
 }
 
-function diffBlock(path: string) {
+function fillDiff(host: HTMLElement, path: string) {
   const diff = ui.diff;
-  if (!diff) return el("div", "empty", "");
-  if (diff.binary) return el("div", "empty", s()["changes.binary"]);
+  if (!diff) {
+    clearCode(host);
+    host.replaceChildren(el("div", "empty", ""));
+    return;
+  }
+  if (diff.binary) {
+    clearCode(host);
+    host.replaceChildren(el("div", "empty", s()["changes.binary"]));
+    return;
+  }
   const lines = codeLines(diff);
-  if (!lines.some((line) => line.kind !== "gap")) return el("div", "empty", s()["history.diff.empty"]);
+  if (!lines.some((line) => line.kind !== "gap")) {
+    clearCode(host);
+    host.replaceChildren(el("div", "empty", s()["history.diff.empty"]));
+    return;
+  }
   const more = diff.hidden > 0 ? fmt(s()["changes.diff.more"], [String(diff.hidden)]) : "";
-  return renderCode(lines, path, more);
+  mountCode(host, lines, path, more, { before: s()["changes.diff.before"], after: s()["changes.diff.after"] });
 }
 
 function splitPanes(left: HTMLElement, right: HTMLElement) {
@@ -705,7 +744,7 @@ function historyView() {
   if (file) frame.append(codeHead(file.path, file.status));
   const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
-  scroll.append(diffBlock(file?.path || ""));
+  fillDiff(scroll, file?.path || "");
   frame.append(scroll);
   right.append(frame);
   return splitPanes(listPane, right);
@@ -729,48 +768,212 @@ function sharesView(snap: Snapshot) {
     iconBtn(s()["shares.pick"], "folder", () => { void guard(pickShare); }, ui.busy || !snap.bound),
     iconBtn(s()["common.add"], "plus", () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound),
   );
-  const tableWrap = el("div", "scroll");
-  tableWrap.dataset.scroll = "shares";
-  const table = document.createElement("table");
-  const head = document.createElement("tr");
-  for (const key of ["shares.col.path", "shares.col.conn", "shares.col.relation", "shares.col.push", "shares.col.lock", "shares.col.commit"]) {
-    head.append(el("th", "", s()[key]));
+  const rows = shareRows(snap);
+  const forked = rows.filter((row) => row.relation === "diverged");
+  node.append(line);
+  if (forked.length) {
+    const names = forked.map((row) => row.host || hostOf(row.url)).join(", ");
+    node.append(el("div", "fork-note", `${s()["shares.rel.diverged"]}: ${names}`));
   }
-  const thead = document.createElement("thead");
-  thead.append(head);
-  const body = document.createElement("tbody");
-  for (const row of shareRows(snap)) body.append(shareTr(snap, row));
-  table.append(thead, body);
-  tableWrap.append(table);
-  node.append(line, tableWrap, el("div", "meta", footLine(snap)), shareActions(snap));
+  const grid = el("div", "share-cards");
+  grid.dataset.scroll = "shares";
+  const suggested = suggestedShare(rows);
+  if (!rows.length) grid.append(el("div", "empty", s()["status.no_share"]));
+  for (const row of rows) grid.append(shareCard(snap, row, suggested));
+  node.append(grid, el("div", "meta", footLine(snap)), shareToolbar(snap));
   return node;
 }
 
-function shareTr(snap: Snapshot, row: ShareRow) {
-  const tr = document.createElement("tr");
-  if (row.url === ui.share) tr.className = "on";
-  const path = el("td", "path", mid(row.url, 36));
+function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
+  const forked = row.relation === "diverged";
+  const classes = ["share-card"];
+  if (row.url === ui.share) classes.push("on");
+  if (ui.picked.has(row.url)) classes.push("picked");
+  if (forked) classes.push("forked");
+  if (!row.pending && !row.reachable) classes.push("off");
+  const card = el("article", classes.join(" "));
+  card.tabIndex = 0;
+  card.addEventListener("click", () => {
+    if (ui.share === row.url) return;
+    ui.share = row.url;
+    render();
+  });
+  card.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    ui.share = row.url;
+    const box = card.getBoundingClientRect();
+    const x = event.clientX || box.left;
+    const y = event.clientY || box.bottom;
+    render();
+    void shareMenu(x, y);
+  });
+  const head = el("div", "share-head");
+  head.append(shareCheck(row), el("div", "host", row.host || hostOf(row.url)), menuButton(row));
+  const path = el("div", "path", row.url);
   path.title = row.url;
-  const commit = row.oid ? `${row.oid.slice(0, 7)} ${row.summary}  ${row.author}  ${row.when}` : s()["shares.dash"];
-  tr.append(path, el("td", "", row.reachable ? s()["shares.reachable"] : s()["shares.unreachable"]), el("td", "", relationText(row)), el("td", "", outcomeText(snap.outcomes.find((item) => item.url === row.url))), el("td", "", row.lockMachine || s()["shares.dash"]), el("td", "", commit));
-  tr.addEventListener("click", () => { ui.share = row.url; render(); });
-  tr.addEventListener("contextmenu", (event) => { event.preventDefault(); ui.share = row.url; void shareMenu(event.clientX, event.clientY); });
-  return tr;
+  const tags = el("div", "share-tags");
+  if (row.url === suggested) tags.append(el("span", "tag add", s()["shares.suggest"]));
+  tags.append(connTag(row));
+  const relation = relationTag(row);
+  if (relation) tags.append(relation);
+  card.append(head, path, tags, commitBlock(row));
+  const state = pushState(snap, row);
+  if (state) card.append(state);
+  if (row.lockMachine) card.append(fact(s()["shares.col.lock"], `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`));
+  card.append(cardActions(snap, row));
+  return card;
 }
 
-function shareActions(snap: Snapshot) {
-  const row = shareRows(snap).find((item) => item.url === ui.share);
+function connTag(row: ListedShare) {
+  if (row.pending) return el("span", "tag wait", s()["shares.checking"]);
+  if (row.reachable) return el("span", "tag add", s()["shares.reachable"]);
+  return el("span", "tag del", s()["shares.unreachable"]);
+}
+
+function relationTag(row: ListedShare) {
+  if (row.pending || !row.relation) return null;
+  const kind = row.relation === "diverged" || row.relation === "unrelated" ? "del" : row.relation === "match" ? "add" : "mod";
+  return el("span", `tag ${kind}`, relationText(row));
+}
+
+function commitBlock(row: ListedShare) {
+  const box = el("div", "drive-commit");
+  box.append(el("div", "cap", s()["shares.col.commit"]));
+  if (!row.oid) {
+    box.append(el("div", "note", row.pending ? s()["shares.checking"] : s()["shares.dash"]));
+    return box;
+  }
+  box.append(el("div", "subject", row.summary || s()["shares.dash"]));
+  box.append(el("div", "meta", [row.oid.slice(0, 7), row.author, row.when].filter(Boolean).join(" · ")));
+  return box;
+}
+
+function fact(label: string, value: string) {
+  const line = el("div", "fact");
+  line.append(el("span", "cap", label), el("span", "", value));
+  return line;
+}
+
+function shareCheck(row: ListedShare) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "share-check";
+  box.checked = ui.picked.has(row.url);
+  box.disabled = ui.busy;
+  box.title = s()["shares.pick_push"];
+  box.dataset.focus = `pick:${row.url}`;
+  box.addEventListener("pointerdown", (event) => event.stopPropagation());
+  box.addEventListener("click", (event) => event.stopPropagation());
+  box.addEventListener("change", () => {
+    if (box.checked) ui.picked.add(row.url);
+    else ui.picked.delete(row.url);
+    ui.share = row.url;
+    render();
+  });
+  return box;
+}
+
+function pushState(snap: Snapshot, row: ListedShare) {
+  if (ui.pushing.has(row.url)) return pushBox("wait", s()["shares.pushing"], "");
+  const outcome = snap.outcomes.find((item) => item.url === row.url);
+  if (!outcome) return null;
+  const tone = outcome.kind === "pushed" ? "ok" : outcome.kind === "failed" || outcome.kind === "unreachable" || outcome.kind === "unrelated" ? "bad" : "warn";
+  return pushBox(tone, outcomeText(outcome), outcomeDetail(outcome));
+}
+
+function pushBox(tone: string, label: string, detail: string) {
+  const box = el("div", `push-state ${tone}`);
+  box.append(el("div", "label", label));
+  if (detail) box.append(el("div", "detail", detail));
+  return box;
+}
+
+function outcomeDetail(item: Outcome) {
+  if (item.kind === "locked" && item.machine) return `${s()["lock.machine"]}: ${item.machine}`;
+  if (item.kind !== "failed") return "";
+  const detail = item.detail.trim();
+  const git = /^git \d+:\s*([\s\S]*)$/.exec(detail);
+  if (git) return git[1].trim() || s()["err.unknown"];
+  if (detail.startsWith("permission ")) return fmt(s()["err.permission"], [detail.slice("permission ".length).trim()]);
+  const known: Record<string, string> = {
+    "git-busy": "err.git_busy",
+    "not-main": "err.not_main",
+    author: "err.no_author",
+    data: "err.data",
+  };
+  if (known[detail]) return s()[known[detail]];
+  return detail || s()["err.unknown"];
+}
+
+function suggestedShare(rows: ListedShare[]) {
+  const ahead = pullCandidates(rows);
+  const open = ahead.filter((row) => !row.olderThan);
+  if (open.length === 1) return open[0].url;
+  if (open.length > 1 && open.every((row) => row.relation === "newer")) return open[0].url;
+  return "";
+}
+
+function pullCandidates(rows: ListedShare[]) {
+  return rows.filter((row) => !row.pending && row.reachable && (row.relation === "newer" || row.relation === "diverged"));
+}
+
+function sharePushable(row: ListedShare | undefined) {
+  if (!row || row.pending) return false;
+  return row.relation !== "empty" && row.relation !== "unrelated";
+}
+
+function pickedUrls(snap: Snapshot) {
+  return [...ui.picked].filter((url) => snap.shares.includes(url));
+}
+
+function pickShareRow(url: string) {
+  ui.share = url;
+  render();
+}
+
+function cardActions(snap: Snapshot, row: ListedShare) {
   const slot = slotAction(snap, row);
+  const node = el("div", "card-actions");
+  if (sharePushable(row)) {
+    node.append(button("btn", s()["shares.push_one"], () => { pickShareRow(row.url); void guard(() => doPush([row.url])); }, !onMain(snap) || ui.busy, "up"));
+  }
+  if (slot.enabled) node.append(button("btn", slot.label, () => { pickShareRow(row.url); void guard(() => runSlot(slot.run, row)); }, false, slot.icon));
+  if (row.relation === "diverged") {
+    node.append(button("btn danger", s()["shares.overwrite"], () => { pickShareRow(row.url); void guard(() => overwrite(row)); }, ui.busy || !onMain(snap), "alert"));
+  }
+  node.append(el("span", "spacer"));
+  if (row.lockMachine) node.append(iconBtn(s()["shares.view_lock"], "lock", () => { pickShareRow(row.url); void viewLock(row); }, false));
+  node.append(iconBtn(s()["shares.remove"], "minus", () => { pickShareRow(row.url); void guard(() => removeShare(row)); }, ui.busy));
+  return node;
+}
+
+function menuButton(row: ListedShare) {
+  const wrap = iconBtn(s()["shares.menu"], "more", () => {
+    ui.share = row.url;
+    const btn = wrap.querySelector("button");
+    const box = btn?.getBoundingClientRect();
+    const x = box?.left ?? 0;
+    const y = box?.bottom ?? 0;
+    render();
+    void shareMenu(x, y);
+  });
+  return wrap;
+}
+
+function shareToolbar(snap: Snapshot) {
   const older = snap.rows.some((item) => item.olderThan);
+  const picked = pickedUrls(snap);
+  const outgoing = snap.outgoing && snap.outgoing > 0 ? snap.outgoing : 0;
+  const pushLabel = picked.length
+    ? fmt(s()["shares.push_selected_n"], [String(picked.length)])
+    : outgoing ? fmt(s()["toolbar.push_n"], [String(outgoing)]) : s()["toolbar.push"];
+  const pushBtn = button("btn", pushLabel, () => { void guard(() => doPush(picked)); }, ui.busy || !onMain(snap) || snap.shares.length === 0, "up");
+  pushBtn.title = picked.length ? s()["shares.push_selected_hint"] : s()["shares.push_all_hint"];
   const node = el("div", "actions");
   node.append(
     iconBtn(s()["shares.refresh"], "refresh", () => { void guard(refreshProbe); }, ui.busy),
-    button("btn", slot.label, () => { void guard(() => runSlot(slot.run, row)); }, !slot.enabled, slot.icon),
+    pushBtn,
     button("btn", s()["shares.update_old"], () => { void guard(updateOlder); }, ui.busy || !older || !onMain(snap), "up"),
-    iconBtn(s()["shares.view_lock"], "lock", () => { if (row) void viewLock(row); }, !row?.lockMachine),
-    el("div", "spacer"),
-    button("btn", s()["shares.remove"], () => { void guard(() => removeShare(row)); }, ui.busy || !row, "minus"),
-    button("btn danger", s()["shares.overwrite"], () => { void guard(() => overwrite(row)); }, ui.busy || row?.relation !== "diverged" || !onMain(snap), "alert"),
   );
   return node;
 }
@@ -828,7 +1031,7 @@ function actionCard(title: string, help: string, icon: Glyph, on: () => void) {
   return node;
 }
 
-type Glyph = "folder" | "plus" | "minus" | "refresh" | "down" | "up" | "lock" | "unlock" | "alert" | "branch" | "check" | "x" | "user" | "link" | "search" | "info" | "clock" | "pencil" | "merge" | "switch" | "drive" | "save" | "skip" | "monitor" | "undo";
+type Glyph = "folder" | "plus" | "minus" | "refresh" | "down" | "up" | "lock" | "unlock" | "alert" | "branch" | "check" | "x" | "user" | "link" | "search" | "info" | "clock" | "pencil" | "merge" | "switch" | "drive" | "save" | "skip" | "monitor" | "undo" | "more";
 
 function caption(text: string, required = false) {
   const node = el("span", "cap", text);
@@ -866,6 +1069,7 @@ function glyph(name: Glyph) {
     skip: `<path d="M6 6v12"/><path d="m10 6 8 6-8 6z"/>`,
     monitor: `<rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M8 19.5h8M12 15.5v4"/>`,
     undo: `<path d="M3.5 7.5v6h6"/><path d="M4.2 13A8 8 0 1 0 6.2 6.2"/>`,
+    more: `<circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/>`,
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
 }
@@ -896,7 +1100,11 @@ function button(className: string, text: string, on: () => void, disabled = fals
     node.title = text;
     node.setAttribute("aria-label", text);
   }
-  node.addEventListener("click", (event) => { event.preventDefault(); on(); });
+  node.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    on();
+  });
   return node;
 }
 
@@ -931,19 +1139,40 @@ function iconDrive() {
 
 async function showTab(tab: Tab) {
   ui.tab = tab;
-  ui.diff = null;
-  ui.diffKey = "";
+  if (tab !== "changes" || !ui.diffKey.startsWith("work:")) {
+    ui.diff = null;
+    ui.diffKey = "";
+  }
   render();
   if (tab === "history") await guard(reloadHistory);
-  else if (tab === "changes" && ui.file) await loadWorkDiff();
+  else if (tab === "changes") await guard(async () => { await loadSnap(); });
 }
 
-async function take(next: Snapshot) {
+async function loadSnap(load: () => Promise<Snapshot> = () => api.snapshot()) {
+  const serial = ++snapSerial;
+  const next = await load();
+  await take(next, serial);
+  return next;
+}
+
+async function take(next: Snapshot, serial?: number) {
+  if (serial != null && serial !== snapSerial) return;
+  if (ui.snap?.projectPath !== next.projectPath) ui.picked.clear();
+  else {
+    for (const url of [...ui.picked]) {
+      if (!next.shares.includes(url)) ui.picked.delete(url);
+    }
+  }
   ui.snap = next;
   if (next.split > 0) ui.split = next.split;
   document.documentElement.lang = next.language === "zh-CN" ? "zh-CN" : next.language;
+  const previous = ui.file;
   if (ui.file && !next.files.some((file) => file.path === ui.file)) ui.file = "";
   if (!ui.file) ui.file = next.files.find((file) => !file.localOnly)?.path || next.files[0]?.path || "";
+  if (ui.tab === "changes" && ui.file !== previous) {
+    ui.diff = null;
+    ui.diffKey = "";
+  }
   render();
   await getCurrentWindow().setTitle(next.projectName ? `GitOnLAN — ${next.projectName}` : "GitOnLAN");
   if (ui.tab === "changes" && ui.file) void loadWorkDiff();
@@ -994,7 +1223,7 @@ async function guard(job: () => Promise<void>) {
   } catch (err) {
     const info = explain(err);
     if (info.key === "err.conflict" || ui.snap?.repo.conflict) {
-      if (ui.snap) await take(await api.snapshot());
+      if (ui.snap) await loadSnap();
       return;
     }
     await showError(err);
@@ -1018,41 +1247,126 @@ async function doSend() {
   const snap = current();
   if (snap.author.trim()) await api.setAuthor(snap.author.trim());
   const form = { ...ui.form };
-  const result = await runBusy(s()["foot.committing"], () => api.sendCommit(form.kind, form.summary, form.part, form.changed, form.reason));
-  if (result.committed) {
-    ui.form.summary = "";
-    ui.form.part = "";
-    ui.form.changed = "";
-    ui.form.reason = "";
+  commitRefresh = true;
+  let result;
+  try {
+    result = await runBusy(s()["foot.committing"], () => api.sendCommit(form.kind, form.summary, form.part, form.changed, form.reason));
+    if (result.committed) showCommitted();
+    else commitRefresh = false;
+    await loadSnap();
+  } finally {
+    commitRefresh = false;
   }
-  await take(await api.snapshot());
   if (!result.committed) {
     ui.notice = { text: s()["status.hold_for_pull"], action: result.needPull ? "pull" : "" };
     render();
-    if (result.needPull) await pullDialog(await api.previewPull(""));
+    if (result.needPull) await choosePull();
     return;
   }
-  if (result.pushed) {
-    showPush(result, false);
+  if (result.branch === "main") {
+    ui.notice = { text: s()["status.saved_local"], action: "shares" };
     render();
-    if (result.needPull) await pullDialog(await api.previewPull(""));
-  } else {
-    ui.notice = { text: fmt(s()["form.save_branch"], [result.branch]), action: "" };
+    void refreshProbe().catch(() => undefined);
+    return;
+  }
+  ui.notice = { text: fmt(s()["form.save_branch"], [result.branch]), action: "" };
+  render();
+}
+
+function showCommitted() {
+  const snap = ui.snap;
+  if (snap) {
+    const kept = snap.files.filter((file) => file.localOnly);
+    const still = kept.some((file) => file.path === ui.file);
+    snap.files = kept;
+    if (!still) {
+      ui.file = kept[0]?.path ?? "";
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+  }
+  ui.form.summary = "";
+  ui.form.part = "";
+  ui.form.changed = "";
+  ui.form.reason = "";
+  render();
+}
+
+async function doPush(urls: string[]) {
+  const dirty = (ui.snap?.files.length ?? 0) > 0;
+  const targets = urls.length ? urls : [...(ui.snap?.shares ?? [])];
+  for (const url of targets) ui.pushing.add(url);
+  const names = targets.map((url) => hostOf(url)).join(", ");
+  try {
+    const result = await runBusy(fmt(s()["foot.pushing"], [names || "…"]), () => api.pushShares(urls));
+    await loadSnap();
+    ui.pushing.clear();
+    showPush(result, dirty);
     render();
+    if (result.needPull) await choosePull();
+  } finally {
+    if (ui.pushing.size) {
+      ui.pushing.clear();
+      render();
+    }
   }
 }
 
-async function doPush() {
-  const dirty = (ui.snap?.files.length ?? 0) > 0;
-  const result = await runBusy(s()["foot.pushing"], () => api.pushShares());
-  await take(await api.snapshot());
-  showPush(result, dirty);
-  render();
-  if (result.needPull) await pullDialog(await api.previewPull(""));
+async function choosePull() {
+  const sources = await runBusy(s()["shares.checking"], () => api.pullSources());
+  if (!sources.length) {
+    ui.notice = { text: s()["status.up_to_date"], action: "" };
+    render();
+    return;
+  }
+  let url = sources.find((item) => item.suggested)?.url || sources[0].url;
+  if (sources.length > 1) {
+    const picked = await pickPullSource(sources);
+    if (!picked) return;
+    url = picked;
+  }
+  await doPull(url);
+}
+
+function pickPullSource(sources: PullSource[]) {
+  let chosen = sources.find((item) => item.suggested)?.url || sources[0].url;
+  return modal(false, (dialog, close) => {
+    const paintDialog = () => {
+      dialog.replaceChildren();
+      dialog.append(title(s()["pull.pick.title"]));
+      const body = el("div", "body");
+      body.append(el("p", "", s()["pull.pick.help"]));
+      if (sources.some((item) => item.suggested)) body.append(el("p", "note", s()["pull.pick.suggest"]));
+      for (const source of sources) {
+        const row = el("button", source.url === chosen ? "row pick-row on" : "row pick-row");
+        row.type = "button";
+        row.title = source.url;
+        const top = el("span", "top");
+        top.append(el("span", "path", source.host || hostOf(source.url)));
+        if (source.suggested) top.append(el("span", "tag add", s()["shares.suggest"]));
+        row.append(top);
+        const meta = [source.summary, source.author, source.when].filter(Boolean).join(" · ");
+        if (meta) row.append(el("span", "meta", meta));
+        row.addEventListener("click", () => {
+          chosen = source.url;
+          paintDialog();
+        });
+        row.addEventListener("dblclick", () => close(source.url));
+        body.append(row);
+      }
+      dialog.append(body, dialogFooter([
+        button("btn", s()["pull.later"], () => close(""), false, "clock"),
+        button("primary", s()["toolbar.pull"], () => close(chosen), false, "down"),
+      ]));
+      focusLater(dialog.querySelector<HTMLButtonElement>("footer .primary"));
+    };
+    paintDialog();
+  });
 }
 
 async function doPull(share: string) {
-  const preview = await runBusy(s()["foot.pulling"], () => api.previewPull(share));
+  const foot = share ? fmt(s()["foot.pulling"], [hostOf(share)]) : s()["shares.checking"];
+  const preview = await runBusy(foot, () => api.previewPull(share));
   await pullDialog(preview);
 }
 
@@ -1075,15 +1389,18 @@ function showPush(result: { needPull: boolean; outcomes: Outcome[] }, dirty: boo
 
 async function refreshProbe() {
   if (ui.busy || !ui.snap?.repo.hasCommit) return;
-  ui.foot = s()["shares.refresh"];
+  ui.foot = s()["shares.checking"];
   const foot = document.querySelector(".foot");
   if (foot) foot.textContent = ui.foot;
   try {
+    const serial = ++snapSerial;
     const next = await api.probe();
     ui.notice = ui.notice?.action === "shares" && ui.notice.text === s()["status.no_probe"] ? null : ui.notice;
-    await take(next);
+    await take(next, serial);
   } finally {
     if (!ui.busy) ui.foot = "";
+    const foot = document.querySelector(".foot");
+    if (foot && ui.snap) foot.textContent = footLine(ui.snap);
   }
 }
 
@@ -1095,8 +1412,14 @@ async function pickShare() {
 async function addShare(raw: string) {
   const url = raw.trim();
   if (!url) return;
+  const before = new Set(ui.snap?.shares ?? []);
   await api.addShare(url);
-  await take(await api.snapshot());
+  const serial = ++snapSerial;
+  const next = await api.snapshot();
+  const added = next.shares.find((item) => !before.has(item));
+  if (added) ui.share = added;
+  await take(next, serial);
+  if (next.repo.hasCommit) void refreshProbe();
 }
 
 async function removeShare(row: ShareRow | undefined) {
@@ -1104,8 +1427,9 @@ async function removeShare(row: ShareRow | undefined) {
   const yes = await ask(fmt(s()["shares.remove.ask"], [row.url]), s()["shares.remove"], s()["common.cancel"], false, false, "minus");
   if (!yes) return;
   await api.removeShare(row.url);
+  ui.picked.delete(row.url);
   if (ui.share === row.url) ui.share = "";
-  await take(await api.snapshot());
+  await loadSnap();
 }
 
 async function runSlot(run: string, row: ShareRow | undefined) {
@@ -1119,7 +1443,7 @@ async function seed(row: ShareRow) {
   const yes = await ask(fmt(s()["shares.create.ask"], [row.url]), s()["shares.create_here"], s()["common.cancel"], false, false, "plus");
   if (!yes) return;
   const outcomes = await runBusy(fmt(s()["foot.pushing"], [row.host]), () => api.seedShare(row.url));
-  await take(await api.snapshot());
+  await loadSnap();
   showPush({ needPull: false, outcomes }, false);
   render();
   void refreshProbe();
@@ -1130,7 +1454,7 @@ async function updateOlder() {
   const yes = await ask(fmt(s()["shares.update.ask"], [names.join("\n")]), s()["shares.update_old"], s()["common.cancel"], false, false, "up");
   if (!yes) return;
   const result = await runBusy(s()["foot.updating"], () => api.updateOlder());
-  await take(await api.snapshot());
+  await loadSnap();
   showPush(result, false);
   render();
 }
@@ -1188,7 +1512,7 @@ async function startAttach(share: string) {
   ui.form.part = "";
   ui.form.changed = "";
   ui.form.reason = "";
-  await take(await api.snapshot());
+  await loadSnap();
 }
 
 async function createFirst() {
@@ -1201,26 +1525,74 @@ async function createFirst() {
   if (!patterns) return;
   const outcomes = await runBusy(s()["foot.creating"], () => api.createFirst(patterns));
   ui.tab = "shares";
-  await take(await api.snapshot());
+  await loadSnap();
   showPush({ needPull: outcomes.some((item) => item.kind === "newer"), outcomes }, false);
   render();
   void refreshProbe();
 }
 
+async function stopDialog() {
+  const choice = await modal(false, (dialog, close) => {
+    dialog.append(title(s()["changes.stop.title"]));
+    const body = el("div", "body");
+    body.append(el("p", "", s()["changes.stop.explain"]));
+    const field = el("label", "field");
+    field.append(caption(s()["changes.col.path"], true));
+    const input = document.createElement("input");
+    input.placeholder = "bin";
+    field.append(input);
+    const picks = el("div", "pick-row");
+    const take = (run: () => Promise<string>) => {
+      void run().then((value) => {
+        if (value) input.value = value;
+      }).catch((err) => { void showError(err); });
+    };
+    picks.append(
+      button("btn", s()["changes.stop.pick_file"], () => take(() => api.pickProjectFile(s()["changes.stop.pick_file"])), false, "folder"),
+      button("btn", s()["changes.stop.pick_folder"], () => take(() => api.pickProjectFolder(s()["changes.stop.pick_folder"])), false, "folder"),
+    );
+    body.append(field, picks);
+    const cancelBtn = button("btn", s()["common.cancel"], () => close("cancel"), false, "x");
+    dialog.append(body, dialogFooter([
+      button("btn", s()["changes.stop.again"], () => close(input.value.trim() ? `again:${input.value.trim()}` : "empty"), false, "undo"),
+      button("btn", s()["changes.stop.do"], () => close(input.value.trim() ? `stop:${input.value.trim()}` : "empty"), false, "minus"),
+      cancelBtn,
+    ]));
+    focusLater(cancelBtn);
+  });
+  if (choice === "cancel") return;
+  if (choice === "empty") {
+    await alert(s()["err.stop_missing"]);
+    return;
+  }
+  const path = choice.slice(choice.indexOf(":") + 1);
+  if (choice.startsWith("again:")) await api.sendPathAgain(path);
+  else await api.stopSending(path);
+  await loadSnap();
+}
+
 async function fileMenu(x: number, y: number, file: WorkFile) {
   const id = await menuAt(x, y, [
     { id: "keep", label: file.localOnly ? s()["changes.menu.release"] : s()["changes.menu.keep"] },
+    { id: "stop", label: s()["changes.menu.stop"], disabled: ui.busy || current().repo.foreign },
     { id: "discard", label: s()["changes.menu.discard"], disabled: ui.busy || current().repo.foreign },
   ]);
   if (id === "keep") {
     await api.setLocalOnly(file.path, !file.localOnly);
-    await take(await api.snapshot());
+    await loadSnap();
+  } else if (id === "stop") {
+    const yes = await ask(fmt(s()["changes.stop.ask"], [file.path]), s()["changes.stop.do"], s()["common.cancel"], false, false, "minus");
+    if (!yes) return;
+    await guard(async () => {
+      await api.stopSending(file.path);
+      await loadSnap();
+    });
   } else if (id === "discard") {
     const yes = await ask(s()["changes.discard.ask"], s()["changes.menu.discard"], s()["common.cancel"], false, false, "undo");
     if (!yes) return;
     await guard(async () => {
       await api.discardFile(file.path);
-      await take(await api.snapshot());
+      await loadSnap();
     });
   }
 }
@@ -1239,7 +1611,7 @@ async function commitMenu(x: number, y: number, row: api.HistoryRow) {
     const subject = await runBusy(s()["history.menu.revert"], () => api.revertCommit(row.oid));
     ui.form.summary = fmt(s()["msg.revert"], [subject]);
     ui.tab = "changes";
-    await take(await api.snapshot());
+    await loadSnap();
   });
 }
 
@@ -1248,12 +1620,14 @@ async function shareMenu(x: number, y: number) {
   const row = shareRows(snap).find((item) => item.url === ui.share);
   const slot = slotAction(snap, row);
   const id = await menuAt(x, y, [
+    { id: "push", label: s()["shares.push_one"], disabled: !sharePushable(row) || !onMain(snap) || ui.busy },
     { id: "slot", label: slot.label, disabled: !slot.enabled },
     { id: "lock", label: s()["shares.view_lock"], disabled: !row?.lockMachine },
     { id: "remove", label: s()["shares.remove"], disabled: !row || ui.busy },
     { id: "overwrite", label: s()["shares.overwrite"], disabled: row?.relation !== "diverged" || !onMain(snap) },
   ]);
-  if (id === "slot") await guard(() => runSlot(slot.run, row));
+  if (id === "push" && row) await guard(() => doPush([row.url]));
+  else if (id === "slot") await guard(() => runSlot(slot.run, row));
   else if (id === "lock" && row) await viewLock(row);
   else if (id === "remove") await guard(() => removeShare(row));
   else if (id === "overwrite") await guard(() => overwrite(row));
@@ -1271,7 +1645,7 @@ async function renameNow() {
   if (!yes) return;
   await guard(async () => {
     await runBusy(s()["status.rename_main"], () => api.renameMain());
-    await take(await api.snapshot());
+    await loadSnap();
     await refreshProbe();
   });
 }
@@ -1303,7 +1677,7 @@ async function openPath(path: string) {
   ui.diff = null;
   ui.diffKey = "";
   ui.tab = "changes";
-  await take(await api.snapshot());
+  await loadSnap();
   await maybeRename();
   if (ui.snap?.repo.hasCommit) void refreshProbe();
 }
@@ -1936,7 +2310,8 @@ async function pullDialog(preview: Preview | null) {
       const split = el("div", "split");
       const list = el("div", "scroll");
       let shown = currentPreview.files[0];
-      const diff = el("div", "scroll stage-bg");
+      const diff = el("div", "scroll stage-bg code-scroll");
+      diff.dataset.scroll = "pull-diff";
       const paintFiles = () => {
         list.replaceChildren(el("div", "group", fmt(s()["pull.files"], [String(currentPreview.files.length)])));
         for (const file of currentPreview.files) {
@@ -1950,7 +2325,8 @@ async function pullDialog(preview: Preview | null) {
       const show = async () => {
         if (!shown) return;
         const view = await api.pullDiff(shown.path);
-        diff.replaceChildren(diffFrom(view, shown.path));
+        ui.diff = view;
+        fillDiff(diff, shown.path);
       };
       paintFiles();
       void show();
@@ -1968,7 +2344,7 @@ async function pullDialog(preview: Preview | null) {
     if (choice !== "ok") return;
     try {
       const result = await runBusy(fmt(s()["foot.pulling"], [currentPreview.host]), () => api.applyPull());
-      await take(await api.snapshot());
+      await loadSnap();
       if (result.paused) ui.notice = { text: s()["status.handle_conflicts"], action: "conflicts" };
       else showPush(result, false);
       render();
@@ -1992,10 +2368,6 @@ function pullMark(file: PreviewFile) {
   return marks.length ? marks.join(", ") : statusText(file.status);
 }
 
-function diffFrom(view: DiffView, path = "") {
-  ui.diff = view;
-  return diffBlock(path);
-}
 
 async function lockDialog(info: { share: string; machine: string; user: string; started: string }, gateId: number | null) {
   let timer = 0;
@@ -2116,7 +2488,7 @@ async function conflictDialog(kind: string, files: ConflictFile[], gateId: numbe
   else {
     await guard(async () => {
       await api.resolveConflict(kind, payload);
-      await take(await api.snapshot());
+      await loadSnap();
     });
   }
 }
@@ -2152,7 +2524,7 @@ async function branchDialog() {
       const reload = async () => {
         branches = await api.loadBranches();
         note = "";
-        await take(await api.snapshot());
+        await loadSnap();
         paintDialog();
       };
       const named = () => input.value.trim();
@@ -2186,7 +2558,7 @@ async function mergeNamed(name: string, paint: () => void, fail: (text: string) 
   if (!yes) return;
   try {
     await api.mergeBranch(name);
-    await take(await api.snapshot());
+    await loadSnap();
     paint();
   } catch (err) {
     fail(explain(err).text);
@@ -2225,6 +2597,7 @@ function scheduleSave() {
 
 async function boot() {
   await listen("gate", (event) => { void onGate(event.payload as { kind: string; id: number; share?: string; machine?: string; user?: string; started?: string; conflict?: string; files?: ConflictFile[] }); });
+  await listen("committed", () => { if (commitRefresh) showCommitted(); });
   await listen<{ share: string }>("progress", (event) => {
     if (!ui.snap) return;
     ui.foot = fmt(s()["foot.pushing"], [hostOf(event.payload.share)]);
@@ -2262,18 +2635,18 @@ async function boot() {
     if (!payload || ui.busy || ui.layers > 0 || Date.now() < menuQuiet) return;
     const active = document.activeElement;
     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
-    void api.snapshot().then((next) => take(next)).catch((err) => showError(err));
+    void loadSnap().catch((err) => showError(err));
   });
   window.setInterval(() => { if (!ui.busy && ui.layers === 0 && ui.snap?.repo.hasCommit) void refreshProbe().catch(() => undefined); }, 300_000);
   window.addEventListener("contextmenu", (event) => event.preventDefault());
   window.addEventListener("keydown", (event) => {
     if (event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r")) {
       event.preventDefault();
-      void guard(async () => { await take(await api.snapshot()); await refreshProbe(); });
+      void guard(async () => { await loadSnap(); await refreshProbe(); });
     }
   });
   try {
-    await take(await api.snapshot());
+    await loadSnap();
     await maybePrompt();
     if (ui.snap?.repo.hasCommit) void refreshProbe().catch(() => undefined);
   } catch (err) {

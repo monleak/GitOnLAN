@@ -725,6 +725,7 @@ fn send_commits_when_shares_are_not_ahead() {
         "class App { void Luu() {} }\r\n",
     )
     .unwrap();
+    let noted = std::cell::Cell::new(0);
     let report = commit::send(
         &ctx,
         CommitKind::Fix,
@@ -732,18 +733,25 @@ fn send_commits_when_shares_are_not_ahead() {
         "",
         "",
         "",
-        &|_, _| LockAction::Skip,
+        &|| noted.set(noted.get() + 1),
     )
     .unwrap();
     assert!(report.committed);
+    assert_eq!(noted.get(), 1);
+    assert!(report.push.is_none());
     assert_ne!(git::rev_parse(&ctx.git, "HEAD").unwrap(), before);
-    let items = report.push.unwrap().items;
-    assert!(
-        items
-            .iter()
-            .any(|(_, outcome)| matches!(outcome, ShareOutcome::Pushed)),
-        "{items:?}"
+    let share = root.join("share.git");
+    let remote = raw(
+        &ctx,
+        &root,
+        &["--git-dir", &share.to_string_lossy(), "rev-parse", "HEAD"],
     );
+    assert!(
+        remote.status.success(),
+        "{}",
+        String::from_utf8_lossy(&remote.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&remote.stdout).trim(), before);
     let status = ctx
         .git
         .run(git::GitCall::new(["status", "--porcelain"]))
@@ -802,6 +810,7 @@ fn send_holds_when_a_share_has_newer_commits() {
         "class App { void Luu() {} }\r\n",
     )
     .unwrap();
+    let noted = std::cell::Cell::new(0);
     let report = commit::send(
         &ctx,
         CommitKind::Fix,
@@ -809,10 +818,11 @@ fn send_holds_when_a_share_has_newer_commits() {
         "",
         "",
         "",
-        &|_, _| LockAction::Skip,
+        &|| noted.set(noted.get() + 1),
     )
     .unwrap();
     assert!(!report.committed);
+    assert_eq!(noted.get(), 0);
     let items = report.push.unwrap().items;
     assert!(
         items
@@ -827,5 +837,88 @@ fn send_holds_when_a_share_has_newer_commits() {
         .unwrap()
         .stdout_text();
     assert!(status.contains("App.cs"), "{status}");
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn stop_sending_drops_a_tracked_folder_and_can_restore_a_file() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("untrack", &git);
+    let project = root.join("project");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::create_dir_all(project.join("bin").join("Debug")).unwrap();
+    fs::write(project.join("src").join("App.cs"), "class App {}\r\n").unwrap();
+    fs::write(project.join("src").join("Note.cs"), "class Note {}\r\n").unwrap();
+    fs::write(
+        project.join("bin").join("Debug").join("out.txt"),
+        "built\r\n",
+    )
+    .unwrap();
+    project::bind(&ctx, &project).unwrap();
+    project::ensure_repo(&ctx).unwrap();
+    commit_file(&ctx, Path::new("src/App.cs"), "class App {}\r\n");
+
+    working_files::stop_sending(&ctx, "bin").unwrap();
+    let ignore = fs::read_to_string(project.join(".gitignore")).unwrap();
+    assert!(ignore.contains("/bin/"), "{ignore}");
+    assert!(project.join("bin").join("Debug").join("out.txt").is_file());
+    commit::commit_index(&ctx, "Nguyễn Văn A", "Bỏ bin").unwrap();
+    let tree = ctx
+        .git
+        .run(git::GitCall::new(["ls-tree", "-r", "--name-only", "HEAD"]))
+        .unwrap()
+        .stdout_text();
+    assert!(!tree.contains("out.txt"), "{tree}");
+    assert!(tree.contains("src/App.cs"), "{tree}");
+    assert!(project.join("bin").join("Debug").join("out.txt").is_file());
+    fs::write(
+        project.join("bin").join("Debug").join("out.txt"),
+        "again\r\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src").join("App.cs"),
+        "class App { int x; }\r\n",
+    )
+    .unwrap();
+    let status = ctx
+        .git
+        .run(git::GitCall::new(["status", "--porcelain"]))
+        .unwrap()
+        .stdout_text();
+    assert!(status.contains("App.cs"), "{status}");
+    assert!(!status.contains("out.txt"), "{status}");
+
+    working_files::stop_sending(&ctx, "src/Note.cs").unwrap();
+    let note = ctx
+        .git
+        .run(git::GitCall::new([
+            "status",
+            "--porcelain",
+            "--",
+            "src/Note.cs",
+        ]))
+        .unwrap()
+        .stdout_text();
+    assert!(note.contains("Note.cs"), "{note}");
+    working_files::send_path_again(&ctx, "src/Note.cs").unwrap();
+    let restored = ctx
+        .git
+        .run(git::GitCall::new([
+            "status",
+            "--porcelain",
+            "--",
+            "src/Note.cs",
+        ]))
+        .unwrap()
+        .stdout_text();
+    assert!(!restored.contains("Note.cs"), "{restored}");
+    let ignore = fs::read_to_string(project.join(".gitignore")).unwrap();
+    assert!(!ignore.contains("Note.cs"), "{ignore}");
+
+    let err = working_files::stop_sending(&ctx, ".gitignore").unwrap_err();
+    assert!(matches!(err, AppError::StopProtected));
+    let err = working_files::send_path_again(&ctx, "bin/Debug/out.txt").unwrap_err();
+    assert!(matches!(err, AppError::StopCovered(_)), "{err:?}");
     let _ = crate::util::remove_dir_force(&root);
 }

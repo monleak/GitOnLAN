@@ -117,7 +117,7 @@ File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyể
 
 **3. Làm việc hằng ngày**
 
-Sửa code trên máy mình, điền form commit, bấm gửi. Trên `main`, app đọc các ổ tới được trước khi tạo commit. Ổ nào có commit mà máy này chưa có thì app không gửi: form giữ nguyên, màn lấy bản về mở ra. Người dùng lấy bản mới, rồi gửi lại. Commit mới nằm trên bản mới nhất, nên lần đẩy không phải gộp hai commit vừa tạo. Không ổ nào có bản mới thì app tạo commit và đẩy lên mọi ổ đã khai báo.
+Sửa code trên máy mình, điền form commit, bấm gửi. Trên `main`, app đọc các ổ tới được trước khi tạo commit. Ổ nào có commit mà máy này chưa có thì app không gửi: form giữ nguyên, màn lấy bản về mở ra. Người dùng lấy bản mới, rồi gửi lại. Commit mới nằm trên bản mới nhất, nên lần đẩy không phải gộp hai commit vừa tạo. Không ổ nào có bản mới thì app tạo commit trên máy và dừng. Không đẩy. Người dùng sang tab Ổ chung và tự bấm đẩy khi muốn.
 
 App cũng đọc các ổ khi mở cửa sổ và báo số commit đang chờ lấy. Khi lấy bản mới về, app chỉ hiện những gì sẽ đổi. File trong thư mục giữ nguyên cho đến khi người dùng đồng ý.
 
@@ -183,12 +183,14 @@ Danh sách file đã đổi, file mới, và file xoá tự tải lại khi ngư
 
 Với từng file, người dùng làm được hai việc:
 
-- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần gửi. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì file gửi lại như thường. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này.
+- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần gửi. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì **Gửi lại như thường**. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này. Bản đã commit vẫn nằm trong lịch sử chung, máy khác vẫn có file.
+- **Gỡ khỏi bản chung.** Dùng khi muốn lần gửi tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc gõ đường dẫn ở nút **Gỡ file hoặc thư mục…**. `.gitignore` và `.gitattributes` không gỡ được.
+- **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần gửi sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
 - **Bỏ thay đổi.** Đưa file về đúng bản của commit gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa gửi thì chuyển vào `data\bo-qua`.
 
 ### Gửi lên nhiều ổ
 
-Một nút đẩy bản hiện tại lên mọi đường dẫn đã khai. Từng ổ một kết quả:
+Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai. Gửi commit không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
 
 - Đã đẩy
 - Không kết nối được
@@ -238,9 +240,7 @@ Nhờ vậy người dùng biết có bản mới trước khi bắt tay vào s�
 
 ### Lấy bản về
 
-Bấm lấy code thì app chưa sửa thư mục chương trình. Màn xem trước hiện ra trước.
-
-App đọc mọi ổ tới được và lấy từ ổ đang giữ bản mới nhất. Các ổ lệch nhau thì lấy từng ổ một, màn xem trước ghi rõ tên ổ.
+Bấm lấy code thì app chưa sửa thư mục chương trình. App đọc mọi ổ tới được. Có nhiều ổ đang giữ bản máy này chưa có thì hỏi lấy từ ổ nào. Ổ mới nhất được đánh dấu đề xuất. Các ổ lệch nhau thì không có một ổ đề xuất, người dùng chọn từng ổ. Chỉ một ổ thì lấy thẳng ổ đó. Màn xem trước hiện ra trước, và ghi rõ tên ổ.
 
 Màn xem trước có:
 

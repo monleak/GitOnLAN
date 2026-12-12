@@ -4,7 +4,7 @@ use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::l10n::{self, Strings};
 use crate::model::{CommitKind, ShareOutcome};
 use crate::services::pull;
-use crate::services::push::{self, PushReport};
+use crate::services::push::PushReport;
 use crate::util::rel_slash;
 
 pub struct SendReport {
@@ -34,7 +34,7 @@ pub fn send(
     part: &str,
     changed: &str,
     reason: &str,
-    choice: &dyn Fn(&str, &crate::model::LockInfo) -> crate::model::LockAction,
+    on_committed: &dyn Fn(),
 ) -> Result<SendReport, AppError> {
     git::require_writable(&ctx.git)?;
     let author = ctx.author();
@@ -63,15 +63,11 @@ pub fn send(
         }
     }
     commit_index(ctx, &author, &message)?;
-    let push = if !branch.is_empty() {
-        Some(push::push_all(ctx, choice)?)
-    } else {
-        None
-    };
+    on_committed();
     Ok(SendReport {
         committed: true,
         message,
-        push,
+        push: None,
         branch,
     })
 }

@@ -24,6 +24,11 @@ pub enum AppError {
     EmptyShare,
     ShareOccupied(String),
     Nested(String),
+    StopProtected,
+    StopMissing,
+    StopOutside,
+    StopCovered(String),
+    StopTracked,
     Git { code: i32, detail: String },
     Message(String),
 }
@@ -52,6 +57,11 @@ impl fmt::Display for AppError {
             Self::EmptyShare => write!(f, "empty-share"),
             Self::ShareOccupied(s) => write!(f, "share-files {s}"),
             Self::Nested(s) => write!(f, "nested {s}"),
+            Self::StopProtected => write!(f, "stop-protected"),
+            Self::StopMissing => write!(f, "stop-missing"),
+            Self::StopOutside => write!(f, "stop-outside"),
+            Self::StopCovered(rule) => write!(f, "stop-covered {rule}"),
+            Self::StopTracked => write!(f, "stop-tracked"),
             Self::Git { code, detail } => write!(f, "git {code}: {detail}"),
             Self::Message(s) => write!(f, "{s}"),
         }
@@ -89,6 +99,11 @@ impl AppError {
             Self::EmptyShare => ("attach.empty", vec![]),
             Self::ShareOccupied(s) => ("err.share_files", vec![s.as_str()]),
             Self::Nested(s) => ("open.root.ask", vec![s.as_str()]),
+            Self::StopProtected => ("err.stop_protected", vec![]),
+            Self::StopMissing => ("err.stop_missing", vec![]),
+            Self::StopOutside => ("err.stop_outside", vec![]),
+            Self::StopCovered(rule) => ("err.stop_covered", vec![rule.as_str()]),
+            Self::StopTracked => ("err.stop_tracked", vec![]),
             Self::Git { .. } | Self::Message(_) => return None,
         })
     }

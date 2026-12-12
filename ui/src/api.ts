@@ -145,6 +145,15 @@ export interface PreviewFile {
   committed: boolean;
 }
 
+export interface PullSource {
+  url: string;
+  host: string;
+  suggested: boolean;
+  summary: string;
+  author: string;
+  when: string;
+}
+
 export interface Preview {
   share: string;
   host: string;
@@ -208,10 +217,14 @@ export const openProject = (path: string) => invoke<OpenResult>("open_project", 
 export const renameMain = () => invoke<void>("rename_main");
 export const workDiff = (path: string, status: string) => invoke<DiffView>("work_diff", { path, status });
 export const setLocalOnly = (path: string, on: boolean) => invoke<void>("set_local_only", { path, on });
+export const pickProjectFile = (title: string) => invoke<string>("pick_project_file", { title });
+export const pickProjectFolder = (title: string) => invoke<string>("pick_project_folder", { title });
+export const stopSending = (path: string) => invoke<void>("stop_sending", { path });
+export const sendPathAgain = (path: string) => invoke<void>("send_path_again", { path });
 export const discardFile = (path: string) => invoke<void>("discard_file", { path });
 export const sendCommit = (kind: string, summary: string, part: string, changed: string, reason: string) =>
   invoke<SendResult>("send_commit", { kind, summary, part, changed, reason });
-export const pushShares = () => invoke<PushResult>("push_shares");
+export const pushShares = (urls: string[]) => invoke<PushResult>("push_shares", { urls });
 export const loadHistory = () => invoke<HistoryRow[]>("load_history");
 export const historyFiles = (oid: string) => invoke<WorkFile[]>("history_files", { oid });
 export const historyDiff = (oid: string, path: string, status: string) => invoke<DiffView>("history_diff", { oid, path, status });
@@ -220,6 +233,7 @@ export const probe = () => invoke<Snapshot>("probe");
 export const addShare = (url: string) => invoke<boolean>("add_share", { url });
 export const removeShare = (url: string) => invoke<void>("remove_share", { url });
 export const previewPull = (share: string) => invoke<Preview | null>("preview_pull", { share });
+export const pullSources = () => invoke<PullSource[]>("pull_sources");
 export const pullDiff = (path: string) => invoke<DiffView>("pull_diff", { path });
 export const applyPull = () => invoke<PullResult>("apply_pull");
 export const prepareAttach = (share: string) => invoke<AttachSession>("prepare_attach", { share });

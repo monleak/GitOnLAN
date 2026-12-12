@@ -356,9 +356,23 @@ git commit -m <message>
 
 `git add -A` đã trừ `.gitignore`. `git reset` đưa các file giữ riêng ra khỏi lần commit, kể cả file mới. Không có gì để gửi thì không tạo commit rỗng. Không có màn chọn từng file để tách một commit.
 
-Đang ở `main`: commit xong thì đẩy từng ổ. Đang ở nhánh khác: chỉ commit, không đọc ổ, vì lần gửi đó không đẩy.
+### Gỡ khỏi bản chung
 
-Nút đẩy riêng: đẩy `main` hiện tại, không tạo commit mới. Dùng khi lần đẩy trước có ổ chưa nhận.
+Cho một file hoặc một thư mục, kể cả khi đường dẫn đã có trong commit:
+
+```text
+git rm -r --cached --ignore-unmatch -- <đường dẫn>
+```
+
+File trên đĩa không đổi. Rồi thêm một dòng vào `.gitignore`: thư mục là `/đường/dẫn/`, file là `/đường/dẫn`. Dấu `/` đầu neo vào thư mục chương trình, nên không khớp cùng tên ở chỗ khác. Dòng đã có, hoặc một quy tắc thư mục cha đã phủ, thì không thêm dòng mới. `.gitignore` và `.gitattributes` bị từ chối.
+
+Chưa commit. Lần gửi sau mới ghi phần xoá và dòng `.gitignore`. `git add -A` không đưa lại file đang bị bỏ qua.
+
+Đưa lại: xoá đúng dòng đó, rồi `git add -A -- <đường dẫn>`. Quy tắc cha còn phủ thì dừng và nói tên quy tắc đó.
+
+Đang ở `main` hay nhánh khác, commit xong thì dừng. Không đẩy. Đang ở nhánh khác thì không đọc ổ, vì lần gửi đó không đẩy.
+
+Nút **Đẩy** ở tab Ổ chung đẩy `main` hiện tại, không tạo commit mới. Người dùng tự bấm khi muốn đưa commit lên ổ.
 
 Message, loại commit ghi bằng chữ của ngôn ngữ lúc bấm gửi:
 
@@ -387,7 +401,7 @@ Lý do: Người dùng bấm lưu nhưng dữ liệu không vào kho
 
 ### Đẩy một ổ
 
-Chỉ chạy khi đang ở `main`, sau khi lần đọc trước commit không thấy ổ nào có bản mới.
+Chỉ chạy khi đang ở `main`, từ nút **Đẩy** ở tab Ổ chung.
 
 1. Thử cổng 445. Thất bại: không kết nối được.
 2. Fetch vào `<ref ổ>` lần nữa, phòng ổ vừa nhận commit sau lúc kiểm tra. Ổ trống, hoặc ổ không chung gốc với `main`, thì không đẩy, kết quả ghi đúng tình trạng đó. Còn lại so bằng `git merge-base --is-ancestor`.

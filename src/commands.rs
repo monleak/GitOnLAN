@@ -14,7 +14,7 @@ use crate::model::{
 };
 use crate::services::attach::AttachSession;
 use crate::services::history::HistoryRow;
-use crate::services::pull::PullPreview;
+use crate::services::pull::{PullPreview, PullSource};
 use crate::services::share_watch::ShareSnapshot;
 use crate::services::{
     attach, branch, commit, conflict, first_commit, history, overwrite, project, pull, push,
@@ -244,6 +244,17 @@ pub struct PreviewFileView {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PullSourceView {
+    url: String,
+    host: String,
+    suggested: bool,
+    summary: String,
+    author: String,
+    when: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PreviewView {
     share: String,
     host: String,
@@ -332,6 +343,10 @@ async fn block<T: Send + 'static>(
 
 fn guard<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+fn emit_committed(app: &AppHandle) {
+    let _ = app.emit("committed", true);
 }
 
 fn emit_progress(app: &AppHandle, share: &str) {
@@ -444,6 +459,48 @@ pub fn set_local_only(session: State<'_, Session>, path: String, on: bool) {
 }
 
 #[tauri::command]
+pub fn pick_project_file(session: State<'_, Session>, title: String) -> Result<String, CmdError> {
+    pick_inside(&session, &title, false)
+}
+
+#[tauri::command]
+pub fn pick_project_folder(session: State<'_, Session>, title: String) -> Result<String, CmdError> {
+    pick_inside(&session, &title, true)
+}
+
+fn pick_inside(session: &Session, title: &str, folder: bool) -> Result<String, CmdError> {
+    let Some(project) = session.ctx.project_path() else {
+        return Err(AppError::Message("project".into()).into());
+    };
+    let Some(path) = shell::pick_project_path(&project, folder, title) else {
+        return Ok(String::new());
+    };
+    Ok(working_files::relative_project(&session.ctx, &path)?)
+}
+
+#[tauri::command]
+pub async fn stop_sending(session: State<'_, Session>, path: String) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::stop_sending(&session.ctx, &path)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn send_path_again(session: State<'_, Session>, path: String) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::send_path_again(&session.ctx, &path)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn discard_file(session: State<'_, Session>, path: String) -> Result<(), CmdError> {
     let session = session.inner().clone();
     block(move || {
@@ -491,12 +548,13 @@ pub async fn send_commit(
 pub async fn push_shares(
     app: AppHandle,
     session: State<'_, Session>,
+    urls: Vec<String>,
 ) -> Result<PushView, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
-        let report = push::push_all(&session.ctx, &choice)?;
+        let report = push::push_listed(&session.ctx, &urls, &choice)?;
         Ok(push_view(&session, &report.items))
     })
     .await
@@ -605,6 +663,30 @@ pub async fn preview_pull(
         Ok(view)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn pull_sources(session: State<'_, Session>) -> Result<Vec<PullSourceView>, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        Ok(pull::sources(&session.ctx)?
+            .into_iter()
+            .map(source_view)
+            .collect())
+    })
+    .await
+}
+
+fn source_view(source: PullSource) -> PullSourceView {
+    PullSourceView {
+        url: source.url,
+        host: source.host,
+        suggested: source.suggested,
+        summary: source.summary,
+        author: source.author,
+        when: source.when,
+    }
 }
 
 #[tauri::command]
@@ -1038,13 +1120,14 @@ fn send_now(
     let repo = git::repo_info(&session.ctx.git);
     let kind = kind_of(kind);
     if repo.branch == "main" {
-        let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(app, share, info);
-        let report = commit::send(&session.ctx, kind, summary, part, changed, reason, &choice)?;
+        let report = commit::send(&session.ctx, kind, summary, part, changed, reason, &|| {
+            emit_committed(app)
+        })?;
         let items = report.push.map(|push| push.items).unwrap_or_default();
         let view = push_view(session, &items);
         return Ok(SendView {
             branch: report.branch,
-            pushed: report.committed,
+            pushed: false,
             committed: report.committed,
             need_pull: view.need_pull,
             outcomes: view.outcomes,
@@ -1058,6 +1141,7 @@ fn send_now(
     }
     let message = commit::preview_message(&session.ctx, kind, summary, part, changed, reason);
     commit::commit_index(&session.ctx, &session.ctx.author(), &message)?;
+    emit_committed(app);
     Ok(SendView {
         branch: repo.branch,
         pushed: false,
