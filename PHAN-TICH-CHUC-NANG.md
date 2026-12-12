@@ -1,0 +1,332 @@
+# GitOnLAN — Phân tích chức năng
+
+Ứng dụng desktop Windows cho người ít dùng Git. App là một thư mục portable: copy cả thư mục sang máy khác rồi chạy, không cài đặt và không tải thêm. Mỗi máy giữ một thư mục chương trình. Lịch sử chung nằm trên các ổ trong LAN. App nhúng sẵn Git, máy không cần cài Git thêm.
+
+## Bối cảnh
+
+- Nhiều máy Windows trong cùng mạng LAN, cùng nối tới một hoặc nhiều ổ chung.
+- Mỗi máy đã có sẵn thư mục chương trình. Các bản có thể khác nhau một ít. Phần lớn chưa có Git. Thư mục nào đã có Git thì app dùng tiếp lịch sử đó.
+- Chương trình thường là C# WinForms, .NET Framework 4.5.2.
+- Một máy có nhiều người dùng chung, nên tên người commit phải đổi nhanh được.
+- Máy con có thể chỉ kết nối được một trong số các ổ chung.
+- Không có máy chủ Git. Không có đăng nhập, không có phân quyền.
+- Máy dùng là Windows 10 64-bit trở lên.
+
+Máy chứa ổ chung chỉ cần bật chia sẻ file của Windows. Máy đó không cài Git và không chạy server Git.
+
+## Thư mục app
+
+App chạy từ một thư mục. Trong đó có file exe, bản Git nhúng sẵn, và dữ liệu riêng của app.
+
+```text
+GitOnLAN\
+  GitOnLAN.exe
+  git\
+  data\
+    settings.json
+    bo-qua\
+    tmp\
+    logs\
+```
+
+Dữ liệu riêng của app chỉ ghi trong `data\`. Không ghi ra AppData, registry, hay thư mục tạm của Windows. File tạm của app và của Git cũng nằm trong `data\tmp`.
+
+Thư mục app phải để chỗ ghi được, như Desktop, ổ dữ liệu, hoặc USB.
+
+`settings.json` nhớ:
+
+- Ngôn ngữ đang chọn
+- Các tên người đã dùng, và tên đang chọn
+- Thư mục chương trình đang mở, và các thư mục đã mở gần đây
+- Cỡ và vị trí cửa sổ
+
+Lịch sử Git, danh sách ổ chung, và các file giữ riêng không nằm ở đây. Chúng nằm trong từng thư mục chương trình, xem mục [Thư mục chương trình](#thư-mục-chương-trình).
+
+Cùng lúc chỉ một cửa sổ chạy từ một thư mục app.
+
+Copy cả thư mục GitOnLAN sang máy khác thì ngôn ngữ và tên người đã dùng đi theo. Lịch sử và danh sách ổ chung không nằm trong thư mục app, nên không đi theo. Người dùng chọn thư mục chương trình của máy đó.
+
+## Thư mục chương trình
+
+Mỗi thư mục chương trình tự mang lịch sử và danh sách ổ chung của nó.
+
+```text
+QuanLy\
+  .git\
+  .gitonlan\
+  .gitignore
+  .gitattributes
+  ...
+```
+
+`.git` là lịch sử Git của bản trên máy này. Thư mục đã có `.git` thì app dùng tiếp, chưa có thì app tạo khi tạo bản gốc hoặc ghép. Đây là repo Git thường, nên Visual Studio và công cụ Git khác đọc được cùng lịch sử đó.
+
+`.gitonlan` giữ danh sách ổ chung của thư mục này và các file giữ riêng của máy này. Nó đóng vai remote của Git: ghi rõ thư mục này gửi lên và lấy về ở những ổ nào. `.gitonlan` chỉ nằm trên máy. App tự loại nó khỏi Git, nên nó không vào commit, không lên ổ chung, và không hiện trong danh sách file đang sửa. Mỗi máy khai danh sách ổ của riêng mình.
+
+Chọn một thư mục chương trình là app mở đúng lịch sử và hiện đúng danh sách ổ của thư mục đó. Mỗi lúc app mở một thư mục. Thanh đầu cửa sổ có các thư mục đã mở gần đây để đổi qua lại.
+
+Thư mục chương trình chuyển chỗ, đổi tên, hoặc được copy nguyên sang máy khác thì `.git` và `.gitonlan` đi theo. Người dùng chọn thư mục ở vị trí mới là làm tiếp được: commit chưa đẩy, nhánh trên máy, và danh sách ổ vẫn còn.
+
+## Ngôn ngữ
+
+Giao diện có ba ngôn ngữ: tiếng Việt, tiếng Trung giản thể, tiếng Anh.
+
+Ô chọn ngôn ngữ luôn nằm trên cửa sổ chính, vì một máy có nhiều người dùng. Lựa chọn ghi trong `settings.json` và nhớ cho lần mở sau. Lần đầu mở, app dùng ngôn ngữ hiển thị của Windows nếu đó là một trong ba ngôn ngữ trên. Trường hợp còn lại dùng tiếng Việt.
+
+Mọi nút, nhãn, trạng thái, hộp xác nhận và thông báo lỗi đổi theo ngôn ngữ đang chọn. Bốn loại trong form commit cũng đổi theo. Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn.
+
+Không dịch: đường dẫn, tên file, nội dung code, tên người commit, tên nhánh, và message đã có trong lịch sử. Message mới lưu đúng chữ người dùng đã gõ, kèm loại commit theo ngôn ngữ lúc bấm gửi. Đổi ngôn ngữ sau đó không viết lại message cũ.
+
+## Mô hình
+
+Mỗi người sửa bản trên máy mình. Lịch sử cục bộ của bản đó nằm trong `.git` của thư mục chương trình. Ổ chung chỉ chứa lịch sử chung, dạng repo bare:
+
+```text
+\\MÁY\thư-mục\ten-chuong-trinh.git
+```
+
+Có một dòng lịch sử chung, là nhánh `main` trên ổ chung. Máy đang giữ bản đúng nhất tạo commit đầu tiên và đẩy lên mọi ổ mà máy đó kết nối được. Máy khác ghép thư mục chương trình đã có vào dòng lịch sử đó.
+
+Đường dẫn `\\TÊN-MÁY\...` là địa chỉ chuẩn. App tự xử lý lỗi Git từ chối thư mục do máy khác tạo (dubious ownership).
+
+## Luồng chính
+
+**1. Tạo bản gốc (một lần)**
+
+Dành cho thư mục chưa có lịch sử Git. Thư mục đã có thì xem bước 5.
+
+Chọn thư mục chương trình đúng nhất. Trước commit đầu, app hiện danh sách file nên bỏ qua. Người dùng bỏ chọn từng mục được. Xem mục [File không đưa vào Git](#file-không-đưa-vào-git).
+
+App tạo `.git` và `.gitonlan` trong thư mục chương trình. App cũng ghi `.gitignore` theo các mục còn được chọn, và ghi `.gitattributes` để file chữ xuống dòng theo kiểu Windows. Hai file này thuộc nội dung công việc và đi lên ổ chung cùng commit đầu. Nhờ `.gitattributes`, các máy không thấy cả file đổi chỉ vì cách xuống dòng.
+
+Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn. App tạo repo bare trên từng ổ chung nhìn thấy được, rồi đẩy lên. Ổ không kết nối được thì bỏ qua và ghi rõ tên ổ.
+
+**2. Ghép máy khác**
+
+Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó kết nối được. App so sánh và xếp file thành ba nhóm:
+
+- Chỉ có trên máy này
+- Chỉ có trên ổ chung
+- Cả hai đều có, nhưng nội dung khác
+
+Người dùng chọn theo từng file hoặc theo cả nhóm: giữ bản máy này, hoặc lấy bản ổ chung. Phần giữ lại thành thay đổi chưa gửi, để commit bằng form ở dưới.
+
+File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyển file đó vào `data\bo-qua`. File không bị xoá hẳn, và thư mục chương trình không thêm thư mục phụ.
+
+`.gitignore` và `.gitattributes` luôn lấy theo ổ chung, không nằm trong ba nhóm. Máy này đã có sẵn hai file đó thì bản cũ chuyển vào `data\bo-qua`. Nhờ vậy `bin/`, `obj/` và các mục đã bỏ qua không hiện trong ba nhóm.
+
+**3. Làm việc hằng ngày**
+
+Sửa code trên máy mình, điền form commit, bấm gửi. App đẩy lên mọi ổ chung đã khai báo.
+
+App tự xem các ổ đã có bản mới chưa, và báo số commit đang chờ lấy. Ổ có bản mới thì phải lấy về trước rồi mới đẩy được. Khi lấy bản mới về, app chỉ hiện những gì sẽ đổi. File trong thư mục giữ nguyên cho đến khi người dùng đồng ý.
+
+**4. Máy chỉ thấy một ổ**
+
+Máy đó lấy và gửi qua đúng ổ nó kết nối được. Lấy về phải xem trước, theo mục [Lấy bản về](#lấy-bản-về). Máy nào thấy nhiều ổ thì mở màn kiểm tra và bấm cập nhật các ổ đang cũ hơn, để máy con vẫn nhận được bản mới.
+
+**5. Thư mục chương trình đã có Git**
+
+Chọn một thư mục đã có `.git` và đã có commit thì app dùng luôn lịch sử đó. App không tạo lịch sử thứ hai và không qua bước tạo bản gốc. Commit cũ, nhánh cũ, và thay đổi chưa gửi giữ nguyên. Commit tạo bằng Visual Studio hay công cụ Git khác hiện trong lịch sử của app và đi lên ổ chung như mọi commit.
+
+Danh sách ổ đọc từ `.gitonlan`. Thư mục chưa từng mở bằng app thì danh sách trống. Người dùng khai ổ, rồi làm theo tình trạng của từng ổ:
+
+- **Ổ trống.** Người dùng bấm tạo trên ổ đó, app tạo repo bare rồi đẩy `main` của máy này lên. Lịch sử có sẵn trên máy thành bản gốc của ổ.
+- **Ổ có lịch sử chung gốc với máy này.** Lấy về và đẩy như bước 3.
+- **Ổ có lịch sử không chung gốc.** Hai nơi đã tạo lịch sử riêng từ đầu, nên không gộp được. Người dùng ghép máy này vào ổ đó như bước 2. Trước khi ghép, app giữ dòng lịch sử cũ của máy trong một nhánh `truoc-ghep-<thời điểm>`. Không commit nào mất.
+
+Ổ chung chỉ nhận `main`. Thư mục chưa có nhánh `main`, ví dụ nhánh chính tên `master`, thì app hỏi một lần để đổi tên nhánh đang đứng thành `main`. Chưa đổi thì chưa lấy về và đẩy được.
+
+Các trường hợp còn lại:
+
+- `.git` chưa có commit nào: coi như thư mục chưa có lịch sử. Người dùng tạo bản gốc hoặc ghép, app dùng `.git` đó.
+- Thư mục được chọn nằm bên trong một repo Git lớn hơn: app đề nghị mở thư mục gốc của repo đó, không tạo `.git` lồng bên trong.
+- `.gitignore` và `.gitattributes` đang có thì dùng đúng như vậy. Danh sách gợi ý file bỏ qua chỉ hiện ở bước tạo bản gốc.
+- Remote đã khai trong `.git`, như GitHub, app không dùng và không sửa.
+- Thư mục đang dở một việc app không làm, như rebase hay cherry-pick: app chỉ cho xem, và báo hãy hoàn tất bằng công cụ đã bắt đầu việc đó.
+
+## Chức năng
+
+### Commit
+
+Ô **Người sửa** nằm trên thanh đầu cửa sổ, thấy được ở mọi màn. App nhớ vài tên đã dùng, ghi trong `settings.json`. Commit ghi đúng tên đang chọn. Nút gửi ghi kèm tên đó, để khỏi gửi nhầm tên người dùng máy trước.
+
+| Ô | Bắt buộc |
+|---|---|
+| Loại: Thêm chức năng, Sửa lỗi, Chỉnh giao diện, Cập nhật khác | Có |
+| Tóm tắt, một dòng | Có |
+| Màn hình / phần chương trình | Không |
+| Đã sửa gì | Không |
+| Lý do | Không |
+
+Ô để trống thì không ghi vào message. Ví dụ khi chỉ điền hai ô bắt buộc:
+
+```text
+[Sửa lỗi] Sửa nút lưu đơn hàng
+```
+
+Ví dụ khi điền đủ:
+
+```text
+[Sửa lỗi] Sửa nút lưu đơn hàng
+
+Phần: Màn hình đơn hàng
+Đã sửa: Nút lưu không ghi đơn khi thiếu số lượng
+Lý do: Người dùng bấm lưu nhưng dữ liệu không vào kho
+```
+
+Một lần gửi gồm mọi file đang đổi, trừ file giữ riêng của máy này. Không chọn từng file cho một commit.
+
+### File đang sửa
+
+Danh sách file đã đổi, file mới, và file xoá tự tải lại khi người dùng quay về cửa sổ app.
+
+Với từng file, người dùng làm được hai việc:
+
+- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần gửi. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì file gửi lại như thường. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này.
+- **Bỏ thay đổi.** Đưa file về đúng bản của commit gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa gửi thì chuyển vào `data\bo-qua`.
+
+### Gửi lên nhiều ổ
+
+Một nút đẩy bản hiện tại lên mọi đường dẫn đã khai. Từng ổ một kết quả:
+
+- Đã đẩy
+- Không kết nối được
+- Ổ có bản mới, phải lấy về trước
+- Đang bị máy khác khoá
+- Ổ trống, chưa tạo lịch sử
+- Không chung gốc với máy này
+
+Hai kết quả cuối là app không ghi gì lên ổ đó. Cách xử lý nằm ở mục [Kiểm tra các ổ](#kiểm-tra-các-ổ).
+
+Một ổ lỗi không chặn các ổ còn lại. Trước khi ghi, app lấy khoá của ổ đó. Xem mục [Khoá khi ghi lên ổ chung](#khoá-khi-ghi-lên-ổ-chung).
+
+Ổ có bản mới là chuyện thường ngày: hai người cùng gửi trong một buổi thì người gửi sau gặp ngay. Commit vừa tạo vẫn nằm trên máy. App mở màn [Lấy bản về](#lấy-bản-về). Đồng ý thì app gộp bản trên ổ với bản của máy này, rồi đẩy tiếp. Để sau thì chưa có gì lên ổ đó, và cửa sổ chính vẫn báo số commit chưa đẩy.
+
+### Khoá khi ghi lên ổ chung
+
+Mỗi ổ chung có một khoá. Mọi thao tác ghi lên ổ đó phải giữ khoá: gửi bản mới, tạo lịch sử trên ổ trống, cập nhật ổ đang cũ hơn, và ghi đè. Lấy bản về và xem lịch sử không lấy khoá, vì không ghi lên ổ.
+
+Chỉ một máy giữ khoá của một ổ tại một thời điểm. Các ổ khác vẫn nhận bản từ máy khác bình thường.
+
+Ổ đang bị khoá thì app không ghi vào ổ đó. Màn hình hiện tên máy đang giữ, tên người sửa, giờ bắt đầu, và máy đó còn báo tín hiệu hay đã ngừng. Người dùng chọn:
+
+- **Chờ rồi đẩy:** đợi khoá mở, rồi ghi tiếp ổ này
+- **Bỏ qua ổ này:** không ghi ổ này
+
+Khoá mở khi việc ghi trên ổ đó kết thúc, dù thành công hay lỗi.
+
+Máy đang giữ khoá cứ vài giây báo tín hiệu một lần. Máy đó tắt giữa chừng thì khoá vẫn còn, nhưng tín hiệu ngừng.
+
+- Còn tín hiệu: máy kia đang ghi. App không cho mở khoá.
+- Tín hiệu đã ngừng: người khác mở khoá được sau khi xác nhận. App nhắc rằng máy kia có thể chỉ mất mạng tạm thời. Không mở khoá nếu chưa xác nhận.
+
+### Theo dõi ổ chung
+
+App tự đọc các ổ tới được khi mở, khi người dùng quay về cửa sổ app, và vài phút một lần. Việc này chỉ đọc: không lấy khoá, không sửa thư mục chương trình, không sửa ổ chung.
+
+Cửa sổ chính luôn hiện hai con số:
+
+- Số commit trên ổ chung mà máy này chưa có
+- Số commit của máy này chưa lên đủ các ổ tới được
+
+Ổ trống và ổ không chung gốc với máy này không tính vào hai con số.
+
+Nhờ vậy người dùng biết có bản mới trước khi bắt tay vào sửa, không phải đợi tới lúc gửi.
+
+### Lấy bản về
+
+Bấm lấy code thì app chưa sửa thư mục chương trình. Màn xem trước hiện ra trước.
+
+App đọc mọi ổ tới được và lấy từ ổ đang giữ bản mới nhất. Các ổ lệch nhau thì lấy từng ổ một, màn xem trước ghi rõ tên ổ.
+
+Màn xem trước có:
+
+- Các commit sắp lấy: ai, lúc nào, câu mô tả.
+- Danh sách file sẽ đổi, mỗi file một trạng thái: thêm, sửa, hoặc xóa. Chọn một file thì thấy nội dung sẽ đổi: dòng mất đi và dòng thêm vào. File không phải chữ (ảnh, file dịch) chỉ hiện tên và trạng thái, vì không xem từng dòng được.
+- Dấu trên file mà máy này cũng đã sửa, dù đã commit hay chưa gửi. File nào hai bên sửa trùng một đoạn thì ghi rõ là sẽ trùng.
+
+Người dùng còn thay đổi chưa gửi: app nói rõ trước. File giữ riêng của máy này mà bản trên ổ cũng sửa thì được đánh dấu như mọi file đang sửa khác.
+
+- **Đồng ý:** ghi đúng các thay đổi đã hiện vào thư mục.
+- **Để sau:** không đổi file nào.
+
+Không có nút ghi một phần. Muốn nhận bản đó thì nhận đủ những gì màn xem trước đã liệt kê.
+
+Máy này chưa có commit riêng thì lấy về chỉ là tiến lên bản mới. Máy này có commit chưa đẩy thì app gộp hai bên bằng một commit gộp, ghi tên người đang chọn, rồi đẩy bản gộp lên các ổ tới được. Cả hai trường hợp đều qua cùng màn xem trước.
+
+Chỗ hai bên sửa trùng thì xử lý theo mục [Trùng file khi gộp](#trùng-file-khi-gộp).
+
+File chưa gửi trên máy trùng tên với một file mới trên ổ: bản của máy chuyển vào `data\bo-qua`, bản trên ổ vào thư mục. Màn xem trước ghi rõ từng file như vậy.
+
+### Kiểm tra các ổ
+
+Bảng từng đường dẫn: kết nối được hay không, mã commit, người commit, thời điểm, câu mô tả, quan hệ với máy này, khoá nếu có, và kết quả lần đẩy gần nhất. Bấm kiểm tra lại chỉ đọc các ổ, không ghi gì.
+
+Quan hệ của một ổ với máy này:
+
+- Khớp: trùng commit.
+- Ổ có bản mới: ổ chứa toàn bộ commit của máy này và có thêm. Lấy bản về.
+- Máy này có bản mới: máy này chứa toàn bộ commit của ổ và có thêm. Đẩy.
+- Lệch hai hướng: hai bên đều có commit bên kia chưa có. Lấy bản về để gộp, rồi đẩy.
+- Ổ trống: đường dẫn tới được nhưng chưa có lịch sử. Người dùng bấm tạo trên ổ này, app hỏi một lần, rồi tạo repo bare và đẩy `main` của máy này lên. Dùng cả khi nhóm thêm một ổ chung mới về sau.
+- Không chung gốc: ổ và máy này không có commit chung nào. Ghép máy này vào ổ đó, theo bước 5 của luồng chính.
+
+Ổ trống và ổ không chung gốc đứng ngoài phép so giữa các ổ dưới đây.
+
+Giữa các ổ với nhau, ổ nào chứa toàn bộ commit của các ổ kia là ổ mới nhất. Ổ cũ hơn được đánh dấu. Người dùng bấm cập nhật thì app lấy khoá ổ cũ rồi đưa nó lên bằng ổ mới nhất. Bước này chỉ sửa lịch sử trên ổ chung, không sửa thư mục chương trình.
+
+Hai ổ lệch nhau thì không ổ nào là mới nhất, app không cập nhật ổ nào theo ổ nào. Máy thấy cả hai lấy về từng ổ để gộp, rồi đẩy lên cả hai.
+
+### Ghi đè một ổ
+
+Dành cho trường hợp xấu, khi bản trên ổ sai và không nên gộp vào. Chỉ mở được từ màn kiểm tra các ổ, trên một ổ đang lệch hai hướng với máy này. Không nằm cạnh nút gửi hay nút lấy về.
+
+Bản trên máy này thay thế nhánh trên ổ chung. App liệt kê các commit trên ổ sẽ bị đưa ra khỏi nhánh, nút riêng, xác nhận lần hai. Không chạy nếu người dùng chưa xác nhận. Ghi đè cũng phải giữ khoá của ổ đó.
+
+### Thao tác Git trên giao diện
+
+Nhãn theo ngôn ngữ đang chọn. Người dùng không gõ lệnh Git.
+
+- Xem file đã đổi, file mới, file xóa. Giữ riêng một file, bỏ thay đổi của một file
+- Lấy bản về: xem file và nội dung sẽ đổi, đồng ý rồi mới ghi
+- Tạo nhánh, chuyển nhánh
+- Gộp một nhánh vào nhánh hiện tại
+- Hoàn một commit đã chọn bằng một commit mới (revert). Lịch sử cũ vẫn còn. Commit gộp không hoàn được
+- Xem lịch sử: ai, lúc nào, nội dung đầy đủ của message, ổ nào đang đứng ở commit đó
+
+Nhánh là chỗ thử trên máy này. Ổ chung chỉ có `main`. Đang ở nhánh khác `main` thì nút gửi chỉ lưu commit vào nhánh đó, không đẩy. Lấy về và đẩy chỉ chạy khi đang ở `main`. Muốn đưa phần thử lên ổ chung thì chuyển về `main`, gộp nhánh đó vào, rồi đẩy.
+
+### Trùng file khi gộp
+
+Dùng chung cho lấy về có gộp, gộp một nhánh, và hoàn commit.
+
+App chỉ rõ file. Người dùng giữ bản của mình, lấy bản kia, hoặc sửa tay rồi gộp tiếp.
+
+Một form WinForms gồm `X.cs`, `X.Designer.cs`, và `X.resx`. Các file đang trùng của cùng một form được chọn cùng một phía, vì trộn hai phía thì form không mở được. File không phải chữ không có lựa chọn sửa tay.
+
+## File không đưa vào Git
+
+Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, bỏ chọn được trước commit đầu. Các mục còn chọn được ghi thành `.gitignore` trong thư mục chương trình.
+
+- `bin/`, `obj/`
+- `.vs/`
+- `*.user`, `*.suo`
+- `TestResults/`
+- `*.log`, `*.pdb`, `*.cache`
+- `UpgradeLog*.htm`, `_UpgradeReport_Files/`
+- `packages/` — bỏ chọn nếu nhóm vẫn commit gói NuGet vì máy build không restore được
+
+Vẫn đưa vào Git: `*.cs`, `*.Designer.cs`, `*.resx`, `*.csproj`, `*.sln`, `App.config`, `packages.config`, `Properties/`.
+
+`App.config` vẫn nằm trong Git. Máy nào có chuỗi kết nối riêng thì đánh dấu file đó là giữ riêng máy này.
+
+## Ngoài phạm vi
+
+- Máy chủ Git, tài khoản, phân quyền, HTTPS
+- macOS và Linux
+- Sửa chung một thư mục chương trình trên ổ mạng
+- Rebase, cherry-pick, tag, merge request
+- Chọn từng file hoặc từng đoạn cho một commit
+- Nhánh trên ổ chung ngoài `main`
+- Remote đã khai trong `.git`, submodule, Git LFS, worktree phụ

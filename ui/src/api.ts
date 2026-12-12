@@ -1,0 +1,232 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface CmdError {
+  key?: string | null;
+  args?: string[];
+  detail?: string | null;
+}
+
+export interface Snapshot {
+  strings: Record<string, string>;
+  language: string;
+  authors: string[];
+  author: string;
+  projectPath: string;
+  projectName: string;
+  recent: string[];
+  missing: boolean;
+  prompt: string;
+  promptRoot: string;
+  gitPresent: boolean;
+  bound: boolean;
+  shares: string[];
+  repo: Repo;
+  files: WorkFile[];
+  rows: ShareRow[];
+  incoming: number | null;
+  outgoing: number | null;
+  incomingAuthor: string;
+  watchWhen: string;
+  reachedAny: boolean;
+  probed: boolean;
+  outcomes: Outcome[];
+  split: number;
+  ignore: string[];
+}
+
+export interface Repo {
+  hasCommit: boolean;
+  branch: string;
+  missingMain: boolean;
+  detached: boolean;
+  foreign: boolean;
+  conflict: string;
+  conflictCount: number;
+}
+
+export interface WorkFile {
+  path: string;
+  status: string;
+  localOnly: boolean;
+}
+
+export interface ShareRow {
+  url: string;
+  host: string;
+  reachable: boolean;
+  relation: string;
+  olderThan: string;
+  lockMachine: string;
+  lockUser: string;
+  lockStarted: string;
+  summary: string;
+  author: string;
+  when: string;
+  oid: string;
+}
+
+export interface Outcome {
+  url: string;
+  host: string;
+  kind: string;
+  machine: string;
+  detail: string;
+}
+
+export interface OpenResult {
+  kind: string;
+  root: string;
+}
+
+export interface SendResult {
+  branch: string;
+  pushed: boolean;
+  needPull: boolean;
+  outcomes: Outcome[];
+}
+
+export interface PushResult {
+  needPull: boolean;
+  outcomes: Outcome[];
+}
+
+export interface PullResult {
+  paused: boolean;
+  needPull: boolean;
+  outcomes: Outcome[];
+}
+
+export interface HistoryRow {
+  oid: string;
+  subject: string;
+  title: string;
+  author: string;
+  when: string;
+  shares: string;
+  message: string;
+  branches: string[];
+  merge: boolean;
+  meta: string;
+  detail: string;
+}
+
+export interface DiffView {
+  binary: boolean;
+  text: string;
+  hidden: number;
+}
+
+export interface BranchInfo {
+  name: string;
+  current: boolean;
+}
+
+export interface CommitLine {
+  subject: string;
+  author: string;
+  when: string;
+}
+
+export interface PreviewFile {
+  path: string;
+  status: string;
+  willConflict: boolean;
+  dirty: boolean;
+  moveAside: boolean;
+  committed: boolean;
+}
+
+export interface Preview {
+  share: string;
+  host: string;
+  oid: string;
+  commits: CommitLine[];
+  files: PreviewFile[];
+  unpushed: number;
+  dirty: boolean;
+}
+
+export interface AttachFile {
+  path: string;
+  group: string;
+  take: boolean;
+}
+
+export interface AttachSession {
+  share: string;
+  host: string;
+  backup: string;
+  files: AttachFile[];
+}
+
+export interface OverwritePlan {
+  share: string;
+  host: string;
+  oid: string;
+  commits: CommitLine[];
+}
+
+export interface LockStatus {
+  held: boolean;
+  signal: string;
+  seconds: number;
+  machine: string;
+  user: string;
+  started: string;
+}
+
+export interface ConflictFile {
+  path: string;
+  binary: boolean;
+  group: string | null;
+}
+
+export interface Choice {
+  path: string;
+  side: string;
+}
+
+export const snapshot = () => invoke<Snapshot>("snapshot");
+export const setLanguage = (code: string) => invoke<Record<string, string>>("set_language", { code });
+export const setAuthor = (name: string) => invoke<void>("set_author", { name });
+export const setWindow = (bounds: { x: number; y: number; width: number; height: number; maximized: boolean; split: number }) =>
+  invoke<void>("set_window", { bounds });
+export const dismissPrompt = () => invoke<void>("dismiss_prompt");
+export const pickFolder = () => invoke<string>("pick_folder");
+export const openProject = (path: string) => invoke<OpenResult>("open_project", { path });
+export const renameMain = () => invoke<void>("rename_main");
+export const workDiff = (path: string, status: string) => invoke<DiffView>("work_diff", { path, status });
+export const setLocalOnly = (path: string, on: boolean) => invoke<void>("set_local_only", { path, on });
+export const discardFile = (path: string) => invoke<void>("discard_file", { path });
+export const sendCommit = (kind: string, summary: string, part: string, changed: string, reason: string) =>
+  invoke<SendResult>("send_commit", { kind, summary, part, changed, reason });
+export const pushShares = () => invoke<PushResult>("push_shares");
+export const loadHistory = () => invoke<HistoryRow[]>("load_history");
+export const historyFiles = (oid: string) => invoke<WorkFile[]>("history_files", { oid });
+export const historyDiff = (oid: string, path: string, status: string) => invoke<DiffView>("history_diff", { oid, path, status });
+export const revertCommit = (oid: string) => invoke<string>("revert_commit", { oid });
+export const probe = () => invoke<Snapshot>("probe");
+export const addShare = (url: string) => invoke<boolean>("add_share", { url });
+export const removeShare = (url: string) => invoke<void>("remove_share", { url });
+export const previewPull = (share: string) => invoke<Preview | null>("preview_pull", { share });
+export const pullDiff = (path: string) => invoke<DiffView>("pull_diff", { path });
+export const applyPull = () => invoke<PullResult>("apply_pull");
+export const prepareAttach = (share: string) => invoke<AttachSession>("prepare_attach", { share });
+export const setAttach = (paths: string[], take: boolean) => invoke<AttachSession>("set_attach", { paths, take });
+export const applyAttach = () => invoke<void>("apply_attach");
+export const cancelAttach = () => invoke<void>("cancel_attach");
+export const seedShare = (share: string) => invoke<Outcome[]>("seed_share", { share });
+export const updateOlder = () => invoke<PushResult>("update_older");
+export const planOverwrite = (share: string) => invoke<OverwritePlan>("plan_overwrite", { share });
+export const runOverwrite = () => invoke<void>("run_overwrite");
+export const loadBranches = () => invoke<BranchInfo[]>("load_branches");
+export const createBranch = (name: string) => invoke<void>("create_branch", { name });
+export const switchBranch = (name: string) => invoke<void>("switch_branch", { name });
+export const mergeBranch = (name: string) => invoke<void>("merge_branch", { name });
+export const gateReply = (reply: { id: number; lock?: string; cancel?: boolean; choices?: Choice[] }) =>
+  invoke<boolean>("gate_reply", { reply });
+export const lockWatch = (share: string) => invoke<LockStatus>("lock_watch", { share });
+export const breakLock = (share: string) => invoke<void>("break_lock", { share });
+export const createFirst = (patterns: string[]) => invoke<Outcome[]>("create_first", { patterns });
+export const conflictFiles = () => invoke<ConflictFile[]>("conflict_files");
+export const resolveConflict = (kind: string, choices: Choice[]) => invoke<void>("resolve_conflict", { kind, choices });

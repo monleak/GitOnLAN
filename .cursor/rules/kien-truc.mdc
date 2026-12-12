@@ -1,0 +1,29 @@
+---
+description: Kiến trúc GitOnLAN — Rust, Tauri, một exe, Git tách riêng
+alwaysApply: true
+---
+
+# Kiến trúc
+
+Hành vi người dùng ở `PHAN-TICH-CHUC-NANG.md`. Cách gọi Git ở `PHAN-TICH-KY-THUAT.md`. Không thêm máy chủ Git, tài khoản, HTTPS, rebase, cherry-pick, tag, hay sửa chung một thư mục trên ổ mạng.
+
+- Rust, edition 2024, `x86_64-pc-windows-msvc`, CRT tĩnh. Build ra một `GitOnLAN.exe` nhỏ: trang nhúng trong exe, `WebView2LoaderStatic` link vào exe. WebView2 Evergreen cài riêng trên máy bằng bộ cài của Microsoft. Exe và thư mục phát hành không chứa runtime, bootstrapper, hay bộ cài đó.
+- Đường dẫn của app lấy từ thư mục chứa exe. Dữ liệu riêng của app chỉ ghi trong `data\`, kể cả hồ sơ WebView2 ở `data\webview`. Không AppData, registry, hay thư mục tạm của Windows.
+- Một mutex theo đường dẫn thư mục app, bằng `CreateMutexW`. Không để file khoá trong `data\`.
+- Trang chỉ gọi lệnh Tauri. Lệnh đó gọi service. Lệnh Git chỉ trong service, qua một module gọi `git\cmd\git.exe`.
+- Kiểu nhìn theo `PHAN-TICH-THIET-KE-UI.md`: nền `#fcfdfc`, mực `#131815`, một màu `#0ea968`, ray 64px, font Space Grotesk, Inter, JetBrains Mono nhúng trong exe.
+- Git dir là `.git` trong thư mục chương trình: có sẵn thì dùng tiếp, chưa có thì app tạo. Truyền bằng `--git-dir` và `--work-tree`. Không ghi `core.worktree`. Không sửa remote, hook, hay stash có sẵn.
+- Danh sách ổ chung và file giữ riêng nằm ở `.gitonlan\config.json` trong thư mục chương trình, loại khỏi Git bằng `.git\info\exclude`. Không lưu trong `settings.json`, không commit.
+- Ngoài code, app chỉ tạo trong thư mục chương trình: `.git`, `.gitonlan`, `.gitignore`, `.gitattributes`.
+- Chữ giao diện nhúng `vi`, `zh-CN`, `en`. Không dịch đường dẫn, tên file, code, tên người, tên nhánh, message lịch sử.
+
+```rust
+// Sai — ghi ra ngoài thư mục app
+let path = dirs::data_dir().unwrap().join("GitOnLAN").join("settings.json");
+
+// Đúng — ghi trong data\, rồi đổi tên đè
+let path = app_dir.join("data").join("settings.json");
+let tmp = path.with_extension("json.tmp");
+std::fs::write(&tmp, &json)?;
+// MoveFileExW, MOVEFILE_REPLACE_EXISTING, cả hai file trong data\
+```

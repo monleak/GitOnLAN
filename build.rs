@@ -1,0 +1,57 @@
+fn main() {
+    let windows = tauri_build::WindowsAttributes::new()
+        .app_manifest(include_str!("app.manifest"))
+        .window_icon_path("icons/icon.ico");
+    let attributes = tauri_build::Attributes::new()
+        .windows_attributes(windows)
+        .app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "snapshot",
+            "set_language",
+            "set_author",
+            "set_window",
+            "dismiss_prompt",
+            "pick_folder",
+            "open_project",
+            "rename_main",
+            "work_diff",
+            "set_local_only",
+            "discard_file",
+            "preview_message",
+            "send_commit",
+            "push_shares",
+            "load_history",
+            "history_files",
+            "history_diff",
+            "revert_commit",
+            "probe",
+            "add_share",
+            "remove_share",
+            "preview_pull",
+            "pull_diff",
+            "apply_pull",
+            "prepare_attach",
+            "set_attach",
+            "apply_attach",
+            "cancel_attach",
+            "seed_share",
+            "update_older",
+            "plan_overwrite",
+            "run_overwrite",
+            "load_branches",
+            "create_branch",
+            "switch_branch",
+            "merge_branch",
+            "gate_reply",
+            "lock_watch",
+            "break_lock",
+            "create_first",
+            "conflict_files",
+            "resolve_conflict",
+        ]),
+    );
+    if let Err(error) = tauri_build::try_build(attributes) {
+        println!("{error:#}");
+        std::process::exit(1);
+    }
+}

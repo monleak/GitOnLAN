@@ -1,0 +1,706 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use windows::core::PCWSTR;
+use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Storage::FileSystem::MoveFileExW;
+use windows::Win32::Storage::FileSystem::MOVEFILE_REPLACE_EXISTING;
+use windows::Win32::System::SystemInformation::{
+    ComputerNameNetBIOS, GetComputerNameExW, GetLocalTime,
+};
+use windows::Win32::System::SystemServices::{TIME_ZONE_ID_DAYLIGHT, TIME_ZONE_ID_STANDARD};
+use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, MUTEX_ALL_ACCESS};
+use windows::Win32::System::Time::{
+    FileTimeToSystemTime, GetTimeZoneInformation, SystemTimeToFileTime,
+    SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION,
+};
+
+use crate::error::AppError;
+use crate::model::Language;
+use crate::paths::AppPaths;
+
+const GITCONFIG: &str = "[safe]\n\tdirectory = *\n";
+
+pub fn write_gitconfig(paths: &AppPaths) -> Result<(), AppError> {
+    let current = fs::read(&paths.gitconfig).ok();
+    if current.as_deref() == Some(GITCONFIG.as_bytes()) {
+        return Ok(());
+    }
+    let tmp = paths.data.join("gitonlan.gitconfig.tmp");
+    atomic_write(&paths.gitconfig, &tmp, GITCONFIG.as_bytes()).map_err(|_| AppError::DataNotWritable)
+}
+
+pub fn atomic_write(dest: &Path, tmp: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(tmp, bytes)?;
+    let from = wide_path(tmp);
+    let to = wide_path(dest);
+    unsafe {
+        MoveFileExW(
+            PCWSTR(from.as_ptr()),
+            PCWSTR(to.as_ptr()),
+            MOVEFILE_REPLACE_EXISTING,
+        )
+        .map_err(|err| io::Error::other(err.to_string()))?;
+    }
+    Ok(())
+}
+
+pub fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn wide_path(path: &Path) -> Vec<u16> {
+    let raw = path.to_string_lossy().replace('/', "\\");
+    let prefixed = if raw.starts_with(r"\\?\") {
+        raw
+    } else if let Some(rest) = raw.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{rest}")
+    } else {
+        format!(r"\\?\{raw}")
+    };
+    wide(&prefixed)
+}
+
+pub fn computer_name() -> String {
+    unsafe {
+        let mut len = 0u32;
+        let _ = GetComputerNameExW(ComputerNameNetBIOS, None, &mut len);
+        if len == 0 {
+            return "PC".into();
+        }
+        let mut buf = vec![0u16; len as usize];
+        let query = GetComputerNameExW(
+            ComputerNameNetBIOS,
+            Some(windows::core::PWSTR(buf.as_mut_ptr())),
+            &mut len,
+        );
+        if query.is_err() {
+            return "PC".into();
+        }
+        let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let name = String::from_utf16_lossy(&buf[..n]);
+        if name.is_empty() { "PC".into() } else { name }
+    }
+}
+
+pub fn default_language() -> Language {
+    unsafe {
+        let id = GetUserDefaultUILanguage() as u32;
+        match id & 0x3ff {
+            0x2a => Language::Vi,
+            0x04 => Language::Zh,
+            0x09 => Language::En,
+            _ => Language::Vi,
+        }
+    }
+}
+
+pub fn acquire_app_mutex(root: &Path) -> bool {
+    let name = mutex_name(root);
+    let wide_name = wide(&name);
+    unsafe {
+        if let Ok(existing) = OpenMutexW(MUTEX_ALL_ACCESS, false, PCWSTR(wide_name.as_ptr())) {
+            let _ = windows::Win32::Foundation::CloseHandle(existing);
+            return false;
+        }
+        match CreateMutexW(None, true, PCWSTR(wide_name.as_ptr())) {
+            Ok(handle) => {
+                let already = windows::Win32::Foundation::GetLastError()
+                    == windows::Win32::Foundation::ERROR_ALREADY_EXISTS;
+                if already {
+                    let _ = windows::Win32::Foundation::CloseHandle(handle);
+                    false
+                } else {
+                    // HANDLE là bản sao. Không gọi CloseHandle nên mutex sống đến khi tiến trình tắt.
+                    held_mutexes().lock().unwrap_or_else(|err| err.into_inner()).push(handle.0 as isize);
+                    true
+                }
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+fn held_mutexes() -> &'static std::sync::Mutex<Vec<isize>> {
+    static HELD: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
+    &HELD
+}
+
+fn mutex_name(root: &Path) -> String {
+    let normalized = root
+        .canonicalize()
+        .unwrap_or_else(|_| root.to_path_buf())
+        .to_string_lossy()
+        .to_lowercase();
+    let digest = sha256(normalized.as_bytes());
+    format!("Local\\GitOnLAN-{}", hex_encode(&digest[..8]))
+}
+
+pub fn now_rfc3339() -> String {
+    unsafe {
+        let local = GetLocalTime();
+        let mut tz = TIME_ZONE_INFORMATION::default();
+        let kind = GetTimeZoneInformation(&mut tz);
+        let mut bias = tz.Bias;
+        if kind == TIME_ZONE_ID_DAYLIGHT {
+            bias += tz.DaylightBias;
+        } else if kind == TIME_ZONE_ID_STANDARD {
+            bias += tz.StandardBias;
+        }
+        let offset = -bias;
+        let sign = if offset >= 0 { '+' } else { '-' };
+        let abs = offset.abs();
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+            local.wYear,
+            local.wMonth,
+            local.wDay,
+            local.wHour,
+            local.wMinute,
+            local.wSecond,
+            abs / 60,
+            abs % 60
+        )
+    }
+}
+
+pub fn stamp_now() -> String {
+    unsafe {
+        let local = GetLocalTime();
+        format!(
+            "{:04}{:02}{:02}{:02}{:02}{:02}",
+            local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute, local.wSecond
+        )
+    }
+}
+
+pub fn format_local_time(iso: &str) -> String {
+    let Some((utc, _)) = parse_iso_to_utc(iso) else {
+        return iso.to_string();
+    };
+    unsafe {
+        let mut local = windows::Win32::Foundation::SYSTEMTIME::default();
+        if SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_err() {
+            return iso.to_string();
+        }
+        format!(
+            "{:02}/{:02} {:02}:{:02}",
+            local.wDay, local.wMonth, local.wHour, local.wMinute
+        )
+    }
+}
+
+fn parse_iso_to_utc(iso: &str) -> Option<(windows::Win32::Foundation::SYSTEMTIME, i32)> {
+    let (date, time_zone) = iso.split_once('T')?;
+    let mut date_parts = date.split('-');
+    let year: u16 = date_parts.next()?.parse().ok()?;
+    let month: u16 = date_parts.next()?.parse().ok()?;
+    let day: u16 = date_parts.next()?.parse().ok()?;
+    let time_zone = time_zone.trim();
+    let (time, offset) = if let Some(rest) = time_zone.strip_suffix('Z') {
+        (rest, 0)
+    } else if let Some(idx) = time_zone.rfind(['+', '-']) {
+        let (time, off) = time_zone.split_at(idx);
+        let sign = if off.starts_with('-') { -1 } else { 1 };
+        let off = off.trim_start_matches(['+', '-']);
+        let mut bits = off.split(':');
+        let hours: i32 = bits.next()?.parse().ok()?;
+        let mins: i32 = bits.next().unwrap_or("0").parse().ok()?;
+        (time, sign * (hours * 60 + mins))
+    } else {
+        (time_zone, 0)
+    };
+    let mut clock = time.split(':');
+    let hour: u16 = clock.next()?.parse().ok()?;
+    let minute: u16 = clock.next()?.parse().ok()?;
+    let second: u16 = clock
+        .next()
+        .unwrap_or("0")
+        .trim_end_matches(|c: char| !c.is_ascii_digit())
+        .parse()
+        .unwrap_or(0);
+    let mut st = windows::Win32::Foundation::SYSTEMTIME {
+        wYear: year,
+        wMonth: month,
+        wDay: day,
+        wHour: hour,
+        wMinute: minute,
+        wSecond: second,
+        ..Default::default()
+    };
+    add_minutes(&mut st, -offset);
+    Some((st, offset))
+}
+
+fn add_minutes(st: &mut windows::Win32::Foundation::SYSTEMTIME, minutes: i32) {
+    unsafe {
+        let mut ft = FILETIME::default();
+        if SystemTimeToFileTime(st, &mut ft).is_err() {
+            return;
+        }
+        let ticks = ((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64;
+        let delta = (minutes as i64) * 60 * 10_000_000;
+        let ticks = ticks.wrapping_add(delta as u64);
+        ft.dwLowDateTime = ticks as u32;
+        ft.dwHighDateTime = (ticks >> 32) as u32;
+        let _ = FileTimeToSystemTime(&ft, st);
+    }
+}
+
+pub fn is_unc(value: &str) -> bool {
+    let value = value.trim();
+    value.starts_with("\\\\") || value.starts_with("//")
+}
+
+pub fn to_git_url(value: &str) -> String {
+    let raw = value.trim().replace('\\', "/");
+    let raw = raw.trim_end_matches('/').to_string();
+    if let Some(rest) = raw.strip_prefix("//?/") {
+        if let Some(unc) = rest.strip_prefix("UNC/") {
+            return format!("//{unc}");
+        }
+    }
+    raw
+}
+
+pub fn share_host(value: &str) -> String {
+    let url = to_git_url(value);
+    url.strip_prefix("//")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("")
+        .to_string()
+}
+
+pub fn share_id(value: &str) -> String {
+    hex_encode(&sha256(to_git_url(value).as_bytes())[..8])
+}
+
+pub fn share_ref(value: &str) -> String {
+    format!("refs/gitonlan/shares/{}/main", share_id(value))
+}
+
+pub fn rel_slash(path: &str) -> String {
+    path.replace('\\', "/")
+        .trim_start_matches('/')
+        .to_string()
+}
+
+pub fn same_rel(left: &str, right: &str) -> bool {
+    rel_slash(left).eq_ignore_ascii_case(&rel_slash(right))
+}
+
+pub fn project_join(project: &Path, rel: &str) -> PathBuf {
+    let mut out = project.to_path_buf();
+    for part in rel_slash(rel).split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            continue;
+        }
+        out.push(part);
+    }
+    out
+}
+
+#[cfg(test)]
+pub fn remove_dir_force(path: &Path) -> io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    fn writable(path: &Path) -> io::Result<()> {
+        let meta = fs::symlink_metadata(path)?;
+        if meta.is_dir() {
+            for entry in fs::read_dir(path)? {
+                writable(&entry?.path())?;
+            }
+        }
+        let mut perm = meta.permissions();
+        if perm.readonly() {
+            perm.set_readonly(false);
+            let _ = fs::set_permissions(path, perm);
+        }
+        Ok(())
+    }
+    let _ = writable(path);
+    fs::remove_dir_all(path)
+}
+
+pub fn move_tree_file(src: &Path, dest: &Path) -> io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if dest.exists() {
+        let _ = fs::remove_file(dest);
+    }
+    if fs::rename(src, dest).is_err() {
+        fs::copy(src, dest)?;
+        fs::remove_file(src)?;
+    }
+    Ok(())
+}
+
+pub fn copy_file_to(src: &Path, dest: &Path) -> io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(src, dest)?;
+    Ok(())
+}
+
+pub fn aside_path(paths: &AppPaths, rel: &str) -> PathBuf {
+    let mut dest = paths.aside.join(stamp_now());
+    for part in rel_slash(rel).split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            continue;
+        }
+        dest.push(part);
+    }
+    if dest.exists() {
+        let file_name = dest
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "file".into());
+        dest.set_file_name(format!("{file_name}-{}", stamp_now()));
+    }
+    dest
+}
+
+pub fn decode_source(bytes: &[u8]) -> String {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_string();
+    }
+    decode_acp(bytes)
+}
+
+fn decode_acp(bytes: &[u8]) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    if bytes.is_empty() {
+        return String::new();
+    }
+    unsafe {
+        let needed = MultiByteToWideChar(CP_ACP, Default::default(), bytes, None);
+        if needed <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        let mut wide = vec![0u16; needed as usize];
+        let wrote = MultiByteToWideChar(CP_ACP, Default::default(), bytes, Some(&mut wide));
+        if wrote <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        String::from_utf16_lossy(&wide[..wrote as usize])
+    }
+}
+
+pub fn looks_binary(bytes: &[u8]) -> bool {
+    bytes.iter().take(8192).any(|b| *b == 0)
+}
+
+pub fn limit_diff(text: &str) -> (String, usize) {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    if lines.len() <= crate::model::DIFF_LINE_CAP {
+        return (text.to_string(), 0);
+    }
+    let hidden = lines.len() - crate::model::DIFF_LINE_CAP;
+    (lines[..crate::model::DIFF_LINE_CAP].concat(), hidden)
+}
+
+/// Turns a Git diff into the lines a person reads: removed, added, and context.
+/// Drops `diff --git`, `index`, and the `---` / `+++` file headers. A hunk that
+/// names a function becomes one `…` line. Headers are only dropped before the
+/// first hunk, so a deleted line that starts with `--` stays.
+pub fn present_diff(raw: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen_hunk = false;
+    let mut rename_from: Option<String> = None;
+    for raw_line in raw.split('\n') {
+        let line = raw_line.trim_end_matches('\r');
+        if line.starts_with("diff --git ") {
+            seen_hunk = false;
+            rename_from = None;
+            continue;
+        }
+        if !seen_hunk {
+            if let Some(path) = line.strip_prefix("rename from ") {
+                rename_from = Some(path.to_string());
+                continue;
+            }
+            if let Some(path) = line.strip_prefix("rename to ") {
+                if let Some(from) = rename_from.take() {
+                    out.push(format!("\u{2026} {from} \u{2192} {path}"));
+                }
+                continue;
+            }
+            if line.starts_with("@@") {
+                push_hunk(&mut out, hunk_context(line));
+                seen_hunk = true;
+            }
+            continue;
+        }
+        if line.starts_with("@@") {
+            push_hunk(&mut out, hunk_context(line));
+            continue;
+        }
+        if line == "\\ No newline at end of file" {
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    while out.last().is_some_and(|line| line.is_empty()) {
+        out.pop();
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        let mut text = out.join("\n");
+        text.push('\n');
+        text
+    }
+}
+
+fn push_hunk(out: &mut Vec<String>, context: &str) {
+    if context.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        return;
+    }
+    if !out.is_empty() {
+        out.push(String::new());
+    }
+    out.push(format!("\u{2026} {context}"));
+}
+
+fn hunk_context(line: &str) -> &str {
+    let Some(rest) = line.strip_prefix("@@") else {
+        return "";
+    };
+    let Some((_, tail)) = rest.split_once("@@") else {
+        return "";
+    };
+    tail.trim()
+}
+
+pub fn form_group_key(path: &str) -> Option<String> {
+    let slash = rel_slash(path);
+    let (dir, name) = match slash.rfind('/') {
+        Some(i) => (&slash[..i], &slash[i + 1..]),
+        None => ("", slash.as_str()),
+    };
+    let lower = name.to_ascii_lowercase();
+    let stem = if let Some(stem) = lower.strip_suffix(".designer.cs") {
+        stem
+    } else if let Some(stem) = lower.strip_suffix(".cs") {
+        stem
+    } else if let Some(stem) = lower.strip_suffix(".resx") {
+        stem
+    } else {
+        return None;
+    };
+    if stem.is_empty() {
+        return None;
+    }
+    Some(if dir.is_empty() {
+        stem.to_string()
+    } else {
+        format!("{dir}/{stem}")
+    })
+}
+
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    fn rotr(x: u32, n: u32) -> u32 {
+        x.rotate_right(n)
+    }
+    let mut h = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).saturating_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
+        }
+        for i in 16..64 {
+            let s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            let s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
+            (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+        for i in 0..64 {
+            let s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+    let mut out = [0u8; 32];
+    for (i, value) in h.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    out
+}
+
+pub fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0xf) as usize] as char);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_known_vectors() {
+        assert_eq!(
+            hex_encode(&sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            hex_encode(&sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn unc_and_share_id_are_stable() {
+        assert_eq!(
+            to_git_url(r"\\MAY-1\dev\quan-ly.git"),
+            "//MAY-1/dev/quan-ly.git"
+        );
+        assert_eq!(
+            share_id(r"\\MAY-1\dev\quan-ly.git"),
+            share_id("//MAY-1/dev/quan-ly.git/")
+        );
+        assert_eq!(share_host(r"\\MAY-1\dev\quan-ly.git"), "MAY-1");
+        assert!(share_ref(r"\\MAY-1\dev\quan-ly.git").starts_with("refs/gitonlan/shares/"));
+    }
+
+    #[test]
+    fn present_diff_keeps_code_and_drops_git_headers() {
+        let raw = "\
+diff --git a/Form/DonHang.cs b/Form/DonHang.cs
+index 111..222 100644
+--- a/Form/DonHang.cs
++++ b/Form/DonHang.cs
+@@ -10,6 +10,7 @@ void Luu()
+     public void Luu()
+-        if (soLuong <= 0) return;
++        if (soLuong <= 0) {
++            return;
++        }
+         Save();
+\\ No newline at end of file
+";
+        let text = present_diff(raw);
+        assert!(!text.contains("diff --git"));
+        assert!(!text.contains("index "));
+        assert!(!text.contains("--- a/"));
+        assert!(!text.contains("No newline"));
+        assert!(text.contains("\u{2026} void Luu()"));
+        assert!(text.contains("-        if (soLuong <= 0) return;"));
+        assert!(text.contains("+            return;"));
+        assert!(text.contains("         Save();"));
+    }
+
+    #[test]
+    fn present_diff_keeps_a_deleted_line_that_looks_like_a_header() {
+        let raw = "\
+--- a/Foo.cs
++++ b/Foo.cs
+@@ -1 +1 @@
+---- keep
+--- also keep
+";
+        let text = present_diff(raw);
+        assert!(text.contains("---- keep"));
+        assert!(text.contains("--- also keep"));
+        assert!(!text.contains("--- a/"));
+    }
+
+    #[test]
+    fn present_diff_notes_a_rename_and_skips_empty_hunk_titles() {
+        let raw = "\
+diff --git a/Foo.cs b/Bar.cs
+rename from Foo.cs
+rename to Bar.cs
+@@ -1,2 +1,2 @@
+-a
++b
+@@ -8,2 +8,2 @@
+ c
+";
+        let text = present_diff(raw);
+        assert!(text.starts_with("\u{2026} Foo.cs \u{2192} Bar.cs\n"));
+        assert!(text.contains("-a\n"));
+        assert!(text.contains("+b\n"));
+        assert!(!text.contains("@@"));
+    }
+
+    #[test]
+    fn form_groups_designer_files() {
+        assert_eq!(
+            form_group_key(r"Form\DonHang.cs").as_deref(),
+            Some("Form/donhang")
+        );
+        assert_eq!(
+            form_group_key(r"Form/DonHang.Designer.cs").as_deref(),
+            Some("Form/donhang")
+        );
+        assert_eq!(
+            form_group_key(r"Form/DonHang.resx").as_deref(),
+            Some("Form/donhang")
+        );
+        assert!(form_group_key("readme.txt").is_none());
+    }
+}
