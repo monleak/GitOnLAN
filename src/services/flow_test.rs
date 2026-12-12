@@ -8,9 +8,10 @@ use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitRunner};
 use crate::log::Logger;
-use crate::model::{AttachGroup, FileStatus, LockAction, Relation, ShareOutcome, Side};
+use crate::model::{AttachGroup, CommitKind, FileStatus, LockAction, Relation, ShareOutcome, Side};
 use crate::paths::AppPaths;
 use crate::services::attach;
+use crate::services::commit;
 use crate::services::first_commit;
 use crate::services::history;
 use crate::services::project::{self, FolderKind, ProjectConfig};
@@ -699,5 +700,132 @@ fn index_lock_reports_busy() {
     };
     assert!(matches!(err, AppError::GitBusy));
     let _ = fs::remove_file(project.join(".git").join("index.lock"));
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+fn project_with_share(name: &str, git: &Path) -> (PathBuf, Arc<Ctx>, PathBuf) {
+    let (root, ctx) = temp_app(name, git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(project.join("src").join("App.cs"), "class App {}\r\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    assert!(project::add_share(&ctx, &share.to_string_lossy()));
+    first_commit::create_first(&ctx, &[], &|_| {}, &|_, _| LockAction::Skip).unwrap();
+    (root, ctx, project)
+}
+
+#[test]
+fn send_commits_when_shares_are_not_ahead() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx, project) = project_with_share("send-ok", &git);
+    let before = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    fs::write(
+        project.join("src").join("App.cs"),
+        "class App { void Luu() {} }\r\n",
+    )
+    .unwrap();
+    let report = commit::send(
+        &ctx,
+        CommitKind::Fix,
+        "Sửa nút lưu",
+        "",
+        "",
+        "",
+        &|_, _| LockAction::Skip,
+    )
+    .unwrap();
+    assert!(report.committed);
+    assert_ne!(git::rev_parse(&ctx.git, "HEAD").unwrap(), before);
+    let items = report.push.unwrap().items;
+    assert!(
+        items
+            .iter()
+            .any(|(_, outcome)| matches!(outcome, ShareOutcome::Pushed)),
+        "{items:?}"
+    );
+    let status = ctx
+        .git
+        .run(git::GitCall::new(["status", "--porcelain"]))
+        .unwrap()
+        .stdout_text();
+    assert!(!status.contains("App.cs"), "{status}");
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn send_holds_when_a_share_has_newer_commits() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx, project) = project_with_share("send-ahead", &git);
+    let share = root.join("share.git");
+    let other = root.join("other");
+    let cloned = raw(
+        &ctx,
+        &root,
+        &["clone", &share.to_string_lossy(), &other.to_string_lossy()],
+    );
+    assert!(
+        cloned.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cloned.stderr)
+    );
+    fs::write(other.join("src").join("App.cs"), "class App { int y; }\r\n").unwrap();
+    assert!(raw(&ctx, &other, &["add", "-A"]).status.success());
+    let committed = raw(
+        &ctx,
+        &other,
+        &[
+            "-c",
+            "user.name=Tran Thi B",
+            "-c",
+            "user.email=b@b.c",
+            "commit",
+            "-m",
+            "sua tren may khac",
+        ],
+    );
+    assert!(
+        committed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&committed.stderr)
+    );
+    let pushed = raw(&ctx, &other, &["push", "origin", "HEAD:main"]);
+    assert!(
+        pushed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pushed.stderr)
+    );
+
+    let before = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    fs::write(
+        project.join("src").join("App.cs"),
+        "class App { void Luu() {} }\r\n",
+    )
+    .unwrap();
+    let report = commit::send(
+        &ctx,
+        CommitKind::Fix,
+        "Sửa nút lưu",
+        "",
+        "",
+        "",
+        &|_, _| LockAction::Skip,
+    )
+    .unwrap();
+    assert!(!report.committed);
+    let items = report.push.unwrap().items;
+    assert!(
+        items
+            .iter()
+            .any(|(_, outcome)| matches!(outcome, ShareOutcome::Newer)),
+        "{items:?}"
+    );
+    assert_eq!(git::rev_parse(&ctx.git, "HEAD").unwrap(), before);
+    let status = ctx
+        .git
+        .run(git::GitCall::new(["status", "--porcelain"]))
+        .unwrap()
+        .stdout_text();
+    assert!(status.contains("App.cs"), "{status}");
     let _ = crate::util::remove_dir_force(&root);
 }

@@ -36,7 +36,7 @@ pub struct PullOutcome {
 }
 
 pub fn preview_next(ctx: &Ctx) -> Result<Option<PullPreview>, AppError> {
-    let shares = reachable_ahead(ctx)?;
+    let shares = shares_ahead(ctx)?;
     if shares.is_empty() {
         return Ok(None);
     }
@@ -260,7 +260,7 @@ fn stash_exists(ctx: &Ctx) -> bool {
     git::repo_info(&ctx.git).pull_stash
 }
 
-fn reachable_ahead(ctx: &Ctx) -> Result<Vec<String>, AppError> {
+pub fn shares_ahead(ctx: &Ctx) -> Result<Vec<String>, AppError> {
     let mut ahead = Vec::new();
     for share in ctx.read_config().shares {
         if !can_reach(&share) {

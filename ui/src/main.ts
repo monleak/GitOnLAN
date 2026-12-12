@@ -1019,11 +1019,19 @@ async function doSend() {
   if (snap.author.trim()) await api.setAuthor(snap.author.trim());
   const form = { ...ui.form };
   const result = await runBusy(s()["foot.committing"], () => api.sendCommit(form.kind, form.summary, form.part, form.changed, form.reason));
-  ui.form.summary = "";
-  ui.form.part = "";
-  ui.form.changed = "";
-  ui.form.reason = "";
+  if (result.committed) {
+    ui.form.summary = "";
+    ui.form.part = "";
+    ui.form.changed = "";
+    ui.form.reason = "";
+  }
   await take(await api.snapshot());
+  if (!result.committed) {
+    ui.notice = { text: s()["status.hold_for_pull"], action: result.needPull ? "pull" : "" };
+    render();
+    if (result.needPull) await pullDialog(await api.previewPull(""));
+    return;
+  }
   if (result.pushed) {
     showPush(result, false);
     render();

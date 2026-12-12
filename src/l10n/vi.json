@@ -199,6 +199,7 @@
   "status.empty_share": "{0} chưa có lịch sử.",
   "status.foreign": "Hãy hoàn tất bằng công cụ đã bắt đầu việc đó.",
   "status.handle_conflicts": "Xử lý file trùng",
+  "status.hold_for_pull": "Ổ chung có bản mới hơn. Chưa gửi. Lấy về trước, rồi gửi lại.",
   "status.no_main": "Thư mục này chưa có nhánh main, đang đứng ở {0}.",
   "status.rename_main": "Đổi tên thành main",
   "status.incoming": "Ổ có {0} commit mới.",

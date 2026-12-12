@@ -199,6 +199,7 @@
   "status.empty_share": "{0} has no history yet.",
   "status.foreign": "Finish this in the tool that started it.",
   "status.handle_conflicts": "Resolve overlapping files",
+  "status.hold_for_pull": "A shared drive has a newer copy. Nothing was sent. Pull first, then send again.",
   "status.no_main": "This folder has no main branch. It is on {0}.",
   "status.rename_main": "Rename to main",
   "status.incoming": "The drives have {0} new commits.",

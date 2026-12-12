@@ -143,7 +143,7 @@ Số bằng 0 thì không hiện số, icon và chữ vẫn ở trên nút. Hai 
 
 **Gửi** không nằm trên thanh. Nó nằm trong form tab Đang sửa, vì phải có loại và tóm tắt.
 
-**Đẩy** không tạo commit. **Gửi** tạo commit nếu có thay đổi, rồi đẩy. Đang có file chưa gửi mà bấm **Đẩy** thì chỉ đẩy các commit đã có. Dải trạng thái nói rõ các file chưa gửi không nằm trong lần đẩy này.
+**Đẩy** không tạo commit. **Gửi** trên `main` đọc các ổ trước. Ổ có bản mới thì chưa tạo commit, form giữ nguyên, hộp thoại xem trước mở ngay. Không có bản mới thì tạo commit rồi đẩy. Đang có file chưa gửi mà bấm **Đẩy** thì chỉ đẩy các commit đã có. Dải trạng thái nói rõ các file chưa gửi không nằm trong lần đẩy này.
 
 **Lấy về** chưa ghi file. Ổ có bản mới thì mở hộp thoại xem trước. Đang khớp thì chỉ báo trên dải trạng thái.
 
@@ -227,7 +227,7 @@ Chữ trên nút gửi:
 
 | Đang ở | Chữ trên nút | Việc làm |
 |---|---|---|
-| `main` | Gửi với tên Nguyễn Văn A | Commit rồi đẩy các ổ |
+| `main` | Gửi với tên Nguyễn Văn A | Đọc ổ trước. Không có bản mới thì commit rồi đẩy |
 | Nhánh khác | Lưu vào nhánh `thu-in-don` | Chỉ commit, không đẩy |
 
 Tên người và tên nhánh trên nút không dịch. Đổi người sửa trong ô cạnh tóm tắt thì chữ trên nút đổi ngay.
@@ -236,7 +236,9 @@ Nút gửi bật khi đã có người sửa, tóm tắt không chỉ là khoả
 
 Gửi xong, tóm tắt và ba ô phụ xoá. Loại và tên người giữ nguyên. Danh sách tải lại. Dải trạng thái và tab Ổ chung nhận kết quả từng ổ.
 
-Ổ có bản mới thì commit vừa tạo vẫn nằm trên máy, và hộp thoại xem trước mở ngay. Đây là đường đi thường ngày khi hai người cùng gửi trong một buổi, không phải lỗi.
+Ổ có bản mới thì chưa tạo commit. Form giữ nguyên. Dải trạng thái nói chưa gửi, kèm nút xem bản mới, và hộp thoại xem trước mở ngay. Đây là đường đi thường ngày khi hai người cùng gửi trong một buổi, không phải lỗi.
+
+Nếu ổ vừa nhận commit của máy khác sau lúc kiểm tra, commit vừa tạo vẫn nằm trên máy và hộp thoại xem trước vẫn mở.
 
 Ctrl+Enter ở trong form thì bấm nút gửi nếu nút đang bật. Enter trong ô tóm tắt chỉ chuyển xuống ô sau, không gửi.
 

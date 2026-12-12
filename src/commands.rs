@@ -171,6 +171,7 @@ pub struct OpenView {
 pub struct SendView {
     branch: String,
     pushed: bool,
+    committed: bool,
     need_pull: bool,
     outcomes: Vec<OutcomeView>,
 }
@@ -1043,7 +1044,8 @@ fn send_now(
         let view = push_view(session, &items);
         return Ok(SendView {
             branch: report.branch,
-            pushed: true,
+            pushed: report.committed,
+            committed: report.committed,
             need_pull: view.need_pull,
             outcomes: view.outcomes,
         });
@@ -1059,6 +1061,7 @@ fn send_now(
     Ok(SendView {
         branch: repo.branch,
         pushed: false,
+        committed: true,
         need_pull: false,
         outcomes: Vec::new(),
     })

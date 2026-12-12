@@ -81,6 +81,7 @@ export interface OpenResult {
 export interface SendResult {
   branch: string;
   pushed: boolean;
+  committed: boolean;
   needPull: boolean;
   outcomes: Outcome[];
 }

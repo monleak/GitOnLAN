@@ -3,11 +3,11 @@ use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::l10n::{self, Strings};
 use crate::model::{CommitKind, ShareOutcome};
+use crate::services::pull;
 use crate::services::push::{self, PushReport};
 use crate::util::rel_slash;
 
 pub struct SendReport {
-    #[allow(dead_code)]
     pub committed: bool,
     #[allow(dead_code)]
     pub message: String,
@@ -46,6 +46,22 @@ pub fn send(
         return Err(AppError::NothingToCommit);
     }
     let branch = git::repo_info(&ctx.git).branch;
+    if branch == "main" {
+        let ahead = pull::shares_ahead(ctx)?;
+        if !ahead.is_empty() {
+            return Ok(SendReport {
+                committed: false,
+                message,
+                push: Some(PushReport {
+                    items: ahead
+                        .into_iter()
+                        .map(|share| (share, ShareOutcome::Newer))
+                        .collect(),
+                }),
+                branch,
+            });
+        }
+    }
     commit_index(ctx, &author, &message)?;
     let push = if !branch.is_empty() {
         Some(push::push_all(ctx, choice)?)

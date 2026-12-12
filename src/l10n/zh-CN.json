@@ -199,6 +199,7 @@
   "status.empty_share": "{0} 还没有历史。",
   "status.foreign": "请用开始该操作的工具把它做完。",
   "status.handle_conflicts": "处理重叠文件",
+  "status.hold_for_pull": "共享盘有更新的版本。尚未发送。请先取回，再发送。",
   "status.no_main": "此文件夹没有 main 分支，当前在 {0}。",
   "status.rename_main": "改名为 main",
   "status.incoming": "共享盘有 {0} 个新提交。",

@@ -343,6 +343,10 @@ Bỏ thay đổi của một file:
 
 ### Gửi hằng ngày
 
+Đang ở `main`, trước `git add`: với từng ổ tới được, fetch vào `<ref ổ>`. Ổ có commit mà `HEAD` chưa có, và hai bên chung gốc, thì dừng. Không `add`, không commit, không đẩy. Kết quả là ổ có bản mới. Cửa sổ giữ form và mở luồng lấy bản về. Ổ không tới được, ổ trống, và ổ không chung gốc không chặn lần gửi.
+
+Không có ổ nào như vậy thì:
+
 ```text
 git add -A
 git reset -q -- <các đường dẫn trong localOnly>
@@ -352,7 +356,7 @@ git commit -m <message>
 
 `git add -A` đã trừ `.gitignore`. `git reset` đưa các file giữ riêng ra khỏi lần commit, kể cả file mới. Không có gì để gửi thì không tạo commit rỗng. Không có màn chọn từng file để tách một commit.
 
-Đang ở `main`: commit xong thì đẩy từng ổ. Đang ở nhánh khác: chỉ commit.
+Đang ở `main`: commit xong thì đẩy từng ổ. Đang ở nhánh khác: chỉ commit, không đọc ổ, vì lần gửi đó không đẩy.
 
 Nút đẩy riêng: đẩy `main` hiện tại, không tạo commit mới. Dùng khi lần đẩy trước có ổ chưa nhận.
 
@@ -383,12 +387,12 @@ Lý do: Người dùng bấm lưu nhưng dữ liệu không vào kho
 
 ### Đẩy một ổ
 
-Chỉ chạy khi đang ở `main`.
+Chỉ chạy khi đang ở `main`, sau khi lần đọc trước commit không thấy ổ nào có bản mới.
 
 1. Thử cổng 445. Thất bại: không kết nối được.
-2. Fetch vào `<ref ổ>`. Ổ trống, hoặc ổ không chung gốc với `main`, thì không đẩy, kết quả ghi đúng tình trạng đó. Còn lại so bằng `git merge-base --is-ancestor`.
+2. Fetch vào `<ref ổ>` lần nữa, phòng ổ vừa nhận commit sau lúc kiểm tra. Ổ trống, hoặc ổ không chung gốc với `main`, thì không đẩy, kết quả ghi đúng tình trạng đó. Còn lại so bằng `git merge-base --is-ancestor`.
    - Ổ trùng `main`: đã đẩy, không làm gì thêm.
-   - Ổ có commit mà `main` chưa có: không đẩy. Kết quả là ổ có bản mới, phải lấy về trước.
+   - Ổ có commit mà `main` chưa có: không đẩy. Kết quả là ổ có bản mới, phải lấy về trước. Commit vừa tạo vẫn nằm trên máy.
 3. Lấy khoá. Đang có khoá: đang bị máy khác khoá. Người dùng chờ thì thử lại sau, hoặc bỏ qua ổ này.
 4. `git push <url> main:refs/heads/main`, không `--force`. Ổ vừa nhận commit của máy khác sau bước 2 thì Git từ chối. Kết quả cũng là ổ có bản mới.
 5. Thả khoá.

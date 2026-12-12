@@ -117,9 +117,9 @@ File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyể
 
 **3. Làm việc hằng ngày**
 
-Sửa code trên máy mình, điền form commit, bấm gửi. App đẩy lên mọi ổ chung đã khai báo.
+Sửa code trên máy mình, điền form commit, bấm gửi. Trên `main`, app đọc các ổ tới được trước khi tạo commit. Ổ nào có commit mà máy này chưa có thì app không gửi: form giữ nguyên, màn lấy bản về mở ra. Người dùng lấy bản mới, rồi gửi lại. Commit mới nằm trên bản mới nhất, nên lần đẩy không phải gộp hai commit vừa tạo. Không ổ nào có bản mới thì app tạo commit và đẩy lên mọi ổ đã khai báo.
 
-App tự xem các ổ đã có bản mới chưa, và báo số commit đang chờ lấy. Ổ có bản mới thì phải lấy về trước rồi mới đẩy được. Khi lấy bản mới về, app chỉ hiện những gì sẽ đổi. File trong thư mục giữ nguyên cho đến khi người dùng đồng ý.
+App cũng đọc các ổ khi mở cửa sổ và báo số commit đang chờ lấy. Khi lấy bản mới về, app chỉ hiện những gì sẽ đổi. File trong thư mục giữ nguyên cho đến khi người dùng đồng ý.
 
 **4. Máy chỉ thấy một ổ**
 
@@ -201,7 +201,9 @@ Hai kết quả cuối là app không ghi gì lên ổ đó. Cách xử lý nằ
 
 Một ổ lỗi không chặn các ổ còn lại. Trước khi ghi, app lấy khoá của ổ đó. Xem mục [Khoá khi ghi lên ổ chung](#khoá-khi-ghi-lên-ổ-chung).
 
-Ổ có bản mới là chuyện thường ngày: hai người cùng gửi trong một buổi thì người gửi sau gặp ngay. Commit vừa tạo vẫn nằm trên máy. App mở màn [Lấy bản về](#lấy-bản-về). Đồng ý thì app gộp bản trên ổ với bản của máy này, rồi đẩy tiếp. Để sau thì chưa có gì lên ổ đó, và cửa sổ chính vẫn báo số commit chưa đẩy.
+Ổ có bản mới là chuyện thường ngày: hai người cùng gửi trong một buổi thì người gửi sau gặp ngay, trước khi commit của họ được tạo. Thay đổi vẫn nằm trong thư mục, form giữ nguyên. App mở màn [Lấy bản về](#lấy-bản-về). Đồng ý thì app lấy bản trên ổ về, rồi người dùng gửi lại. Để sau thì chưa có commit mới.
+
+Nếu một ổ nhận commit của máy khác sau lúc kiểm tra và trước lúc đẩy, commit vừa tạo vẫn nằm trên máy. App mở cùng màn lấy bản về. Đồng ý thì app gộp bản trên ổ với bản của máy này, rồi đẩy tiếp. Để sau thì chưa có gì lên ổ đó, và cửa sổ chính vẫn báo số commit chưa đẩy.
 
 ### Khoá khi ghi lên ổ chung
 
