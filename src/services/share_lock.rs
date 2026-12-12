@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_FILE_EXISTS, ERROR_SHARING_VIOLATION, GENERIC_READ, GENERIC_WRITE, HANDLE,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, DeleteFileW, ReadFile, SetEndOfFile, SetFilePointer, WriteFile, CREATE_NEW,
-    FILE_ATTRIBUTE_NORMAL, FILE_BEGIN, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    CREATE_NEW, CreateFileW, DeleteFileW, FILE_ATTRIBUTE_NORMAL, FILE_BEGIN, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, SetEndOfFile, SetFilePointer, WriteFile,
 };
+use windows::core::PCWSTR;
 
 use crate::error::AppError;
 use crate::model::LockInfo;
@@ -194,7 +194,8 @@ fn win32_code(err: &windows::core::Error) -> u32 {
 }
 
 fn write_handle(handle: HANDLE, info: &LockInfo) -> Result<(), AppError> {
-    let mut bytes = serde_json::to_vec_pretty(info).map_err(|err| AppError::Message(err.to_string()))?;
+    let mut bytes =
+        serde_json::to_vec_pretty(info).map_err(|err| AppError::Message(err.to_string()))?;
     bytes.push(b'\n');
     unsafe {
         SetFilePointer(handle, 0, None, FILE_BEGIN);
@@ -237,10 +238,22 @@ mod tests {
 
     #[test]
     fn stale_signal_needs_thirty_seconds() {
-        assert_eq!(signal_alive("", "a", Duration::from_secs(1)), Signal::Checking);
-        assert_eq!(signal_alive("a", "b", Duration::from_secs(1)), Signal::Alive);
-        assert_eq!(signal_alive("a", "a", Duration::from_secs(10)), Signal::Checking);
-        assert_eq!(signal_alive("a", "a", Duration::from_secs(30)), Signal::Stale);
+        assert_eq!(
+            signal_alive("", "a", Duration::from_secs(1)),
+            Signal::Checking
+        );
+        assert_eq!(
+            signal_alive("a", "b", Duration::from_secs(1)),
+            Signal::Alive
+        );
+        assert_eq!(
+            signal_alive("a", "a", Duration::from_secs(10)),
+            Signal::Checking
+        );
+        assert_eq!(
+            signal_alive("a", "a", Duration::from_secs(30)),
+            Signal::Stale
+        );
         let _ = Instant::now();
     }
 }

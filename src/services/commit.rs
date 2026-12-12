@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, author_config, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::l10n::{self, Strings};
 use crate::model::{CommitKind, ShareOutcome};
 use crate::services::push::{self, PushReport};
@@ -15,7 +15,14 @@ pub struct SendReport {
     pub branch: String,
 }
 
-pub fn preview_message(ctx: &Ctx, kind: CommitKind, summary: &str, part: &str, changed: &str, reason: &str) -> String {
+pub fn preview_message(
+    ctx: &Ctx,
+    kind: CommitKind,
+    summary: &str,
+    part: &str,
+    changed: &str,
+    reason: &str,
+) -> String {
     let strings = Strings::load(ctx.language());
     l10n::commit_message(&strings, kind, summary, part, changed, reason)
 }
@@ -54,7 +61,9 @@ pub fn send(
 }
 
 pub fn commit_index(ctx: &Ctx, author: &str, message: &str) -> Result<(), AppError> {
-    let added = ctx.git.run(GitCall::new(["add", "-A"]).log(LogMode::Always))?;
+    let added = ctx
+        .git
+        .run(GitCall::new(["add", "-A"]).log(LogMode::Always))?;
     if added.code != 0 {
         return Err(classify("", &added));
     }
@@ -67,7 +76,9 @@ pub fn commit_index(ctx: &Ctx, author: &str, message: &str) -> Result<(), AppErr
     if !local_only.is_empty() {
         let mut args = vec!["reset".to_string(), "-q".into(), "--".into()];
         args.extend(local_only);
-        let reset = ctx.git.run(GitCall::new(args).literal().log(LogMode::Always))?;
+        let reset = ctx
+            .git
+            .run(GitCall::new(args).literal().log(LogMode::Always))?;
         if reset.code != 0 {
             return Err(classify("", &reset));
         }
@@ -83,12 +94,10 @@ pub fn commit_index(ctx: &Ctx, author: &str, message: &str) -> Result<(), AppErr
     if quiet.code != 1 {
         return Err(classify("", &quiet));
     }
-    let committed = ctx.git.run(
-        author_config(
-            GitCall::new(["commit", "--cleanup=verbatim", "-m", message]).log(LogMode::Always),
-            author,
-        ),
-    )?;
+    let committed = ctx.git.run(author_config(
+        GitCall::new(["commit", "--cleanup=verbatim", "-m", message]).log(LogMode::Always),
+        author,
+    ))?;
     if committed.code != 0 {
         return Err(classify("", &committed));
     }
@@ -96,5 +105,7 @@ pub fn commit_index(ctx: &Ctx, author: &str, message: &str) -> Result<(), AppErr
 }
 
 pub fn outcomes_need_pull(items: &[(String, ShareOutcome)]) -> bool {
-    items.iter().any(|(_, outcome)| matches!(outcome, ShareOutcome::Newer))
+    items
+        .iter()
+        .any(|(_, outcome)| matches!(outcome, ShareOutcome::Newer))
 }

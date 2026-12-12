@@ -28,6 +28,7 @@
     "allow-set-window",
     "allow-dismiss-prompt",
     "allow-pick-folder",
+    "allow-pick-share",
     "allow-open-project",
     "allow-rename-main",
     "allow-work-diff",

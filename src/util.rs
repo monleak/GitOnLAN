@@ -1,20 +1,20 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
-use windows::Win32::Storage::FileSystem::MoveFileExW;
 use windows::Win32::Storage::FileSystem::MOVEFILE_REPLACE_EXISTING;
+use windows::Win32::Storage::FileSystem::MoveFileExW;
 use windows::Win32::System::SystemInformation::{
     ComputerNameNetBIOS, GetComputerNameExW, GetLocalTime,
 };
 use windows::Win32::System::SystemServices::{TIME_ZONE_ID_DAYLIGHT, TIME_ZONE_ID_STANDARD};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, MUTEX_ALL_ACCESS};
+use windows::Win32::System::Threading::{CreateMutexW, MUTEX_ALL_ACCESS, OpenMutexW};
 use windows::Win32::System::Time::{
     FileTimeToSystemTime, GetTimeZoneInformation, SystemTimeToFileTime,
     SystemTimeToTzSpecificLocalTime, TIME_ZONE_INFORMATION,
 };
+use windows::core::PCWSTR;
 
 use crate::error::AppError;
 use crate::model::{DiffKind, DiffLine, Language};
@@ -28,7 +28,8 @@ pub fn write_gitconfig(paths: &AppPaths) -> Result<(), AppError> {
         return Ok(());
     }
     let tmp = paths.data.join("gitonlan.gitconfig.tmp");
-    atomic_write(&paths.gitconfig, &tmp, GITCONFIG.as_bytes()).map_err(|_| AppError::DataNotWritable)
+    atomic_write(&paths.gitconfig, &tmp, GITCONFIG.as_bytes())
+        .map_err(|_| AppError::DataNotWritable)
 }
 
 pub fn atomic_write(dest: &Path, tmp: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -116,7 +117,10 @@ pub fn acquire_app_mutex(root: &Path) -> bool {
                     false
                 } else {
                     // HANDLE là bản sao. Không gọi CloseHandle nên mutex sống đến khi tiến trình tắt.
-                    held_mutexes().lock().unwrap_or_else(|err| err.into_inner()).push(handle.0 as isize);
+                    held_mutexes()
+                        .lock()
+                        .unwrap_or_else(|err| err.into_inner())
+                        .push(handle.0 as isize);
                     true
                 }
             }
@@ -256,6 +260,39 @@ pub fn is_unc(value: &str) -> bool {
     value.starts_with("\\\\") || value.starts_with("//")
 }
 
+pub fn tidy_share_path(path: &str) -> String {
+    let mut text = path.trim().replace('/', "\\");
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        text = if let Some(unc) = rest.strip_prefix(r"UNC\") {
+            format!(r"\\{unc}")
+        } else {
+            rest.to_string()
+        };
+    }
+    while text.len() > 3 && text.ends_with('\\') {
+        text.pop();
+    }
+    text
+}
+
+/// Ổ chung là một thư mục. File hoặc thư mục `.git` nằm trong thư mục đó thì lưu thư mục cha.
+/// Thư mục bare tên `ten.git` giữ nguyên.
+pub fn share_folder(path: &str) -> String {
+    let text = tidy_share_path(path);
+    let bytes = text.as_bytes();
+    const SUFFIX: &[u8] = br"\.git";
+    if bytes.len() <= SUFFIX.len()
+        || !bytes[bytes.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX)
+    {
+        return text;
+    }
+    let parent = &text[..bytes.len() - SUFFIX.len()];
+    if parent.is_empty() || parent.ends_with(':') {
+        return text;
+    }
+    parent.to_string()
+}
+
 pub fn to_git_url(value: &str) -> String {
     let raw = value.trim().replace('\\', "/");
     let raw = raw.trim_end_matches('/').to_string();
@@ -284,9 +321,7 @@ pub fn share_ref(value: &str) -> String {
 }
 
 pub fn rel_slash(path: &str) -> String {
-    path.replace('\\', "/")
-        .trim_start_matches('/')
-        .to_string()
+    path.replace('\\', "/").trim_start_matches('/').to_string()
 }
 
 pub fn same_rel(left: &str, right: &str) -> bool {
@@ -375,7 +410,7 @@ pub fn decode_source(bytes: &[u8]) -> String {
 }
 
 fn decode_acp(bytes: &[u8]) -> String {
-    use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    use windows::Win32::Globalization::{CP_ACP, MultiByteToWideChar};
     if bytes.is_empty() {
         return String::new();
     }
@@ -467,7 +502,12 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
             DiffKind::Del => (next_no(&mut old_no), None),
             _ => (next_no(&mut old_no), next_no(&mut new_no)),
         };
-        out.push(DiffLine { kind, text: text.to_string(), old_no: old, new_no: new });
+        out.push(DiffLine {
+            kind,
+            text: text.to_string(),
+            old_no: old,
+            new_no: new,
+        });
     }
     out
 }
@@ -534,11 +574,21 @@ fn push_hunk(out: &mut Vec<DiffLine>, context: &str) {
     if !out.is_empty() {
         out.push(gap_line());
     }
-    out.push(DiffLine { kind: DiffKind::Hunk, text: context.to_string(), old_no: None, new_no: None });
+    out.push(DiffLine {
+        kind: DiffKind::Hunk,
+        text: context.to_string(),
+        old_no: None,
+        new_no: None,
+    });
 }
 
 fn gap_line() -> DiffLine {
-    DiffLine { kind: DiffKind::Gap, text: String::new(), old_no: None, new_no: None }
+    DiffLine {
+        kind: DiffKind::Gap,
+        text: String::new(),
+        old_no: None,
+        new_no: None,
+    }
 }
 
 fn next_no(n: &mut u32) -> Option<u32> {
@@ -579,7 +629,9 @@ fn split_hunk_num(s: &str) -> Option<(u32, &str)> {
     let num = s[..end].parse().ok()?;
     let rest = &s[end..];
     let rest = if let Some(rest) = rest.strip_prefix(',') {
-        let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
         &rest[end..]
     } else {
         rest
@@ -729,6 +781,28 @@ mod tests {
     }
 
     #[test]
+    fn tidy_share_path_keeps_unc_and_drops_verbatim_prefix() {
+        assert_eq!(tidy_share_path(r"\\MAY\dev\app.git"), r"\\MAY\dev\app.git");
+        assert_eq!(tidy_share_path(r"\\MAY\dev\app.git\"), r"\\MAY\dev\app.git");
+        assert_eq!(tidy_share_path("//MAY/dev/app.git/"), r"\\MAY\dev\app.git");
+        assert_eq!(
+            tidy_share_path(r"\\?\UNC\MAY\dev\app.git"),
+            r"\\MAY\dev\app.git"
+        );
+        assert_eq!(tidy_share_path(r"\\?\D:\work"), r"D:\work");
+        assert_eq!(tidy_share_path(r"D:\"), r"D:\");
+    }
+
+    #[test]
+    fn share_folder_drops_git_file_and_keeps_bare_repo_name() {
+        assert_eq!(share_folder(r"\\MAY\share\app"), r"\\MAY\share\app");
+        assert_eq!(share_folder(r"\\MAY\share\app.git"), r"\\MAY\share\app.git");
+        assert_eq!(share_folder(r"\\MAY\share\app\.git"), r"\\MAY\share\app");
+        assert_eq!(share_folder(r"\\MAY\share\app\.GIT\"), r"\\MAY\share\app");
+        assert_eq!(share_folder("//MAY/share/app/.git"), r"\\MAY\share\app");
+    }
+
+    #[test]
     fn unc_and_share_id_are_stable() {
         assert_eq!(
             to_git_url(r"\\MAY-1\dev\quan-ly.git"),
@@ -827,11 +901,17 @@ rename to Bar.cs
             .unwrap();
         assert_eq!(added.old_no, None);
         assert_eq!(added.new_no, Some(12));
-        let save = lines.iter().find(|line| line.text.contains("Save()")).unwrap();
+        let save = lines
+            .iter()
+            .find(|line| line.text.contains("Save()"))
+            .unwrap();
         assert_eq!(save.kind, DiffKind::Ctx);
         assert_eq!(save.old_no, Some(12));
         assert_eq!(save.new_no, Some(14));
-        let hunk = lines.iter().find(|line| line.kind == DiffKind::Hunk).unwrap();
+        let hunk = lines
+            .iter()
+            .find(|line| line.kind == DiffKind::Hunk)
+            .unwrap();
         assert_eq!(hunk.text, "void Luu()");
     }
 
@@ -847,7 +927,10 @@ new file mode 100644
 +beta
 ";
         let lines = present_lines(raw);
-        let adds: Vec<_> = lines.iter().filter(|line| line.kind == DiffKind::Add).collect();
+        let adds: Vec<_> = lines
+            .iter()
+            .filter(|line| line.kind == DiffKind::Add)
+            .collect();
         assert_eq!(adds[0].text, "alpha");
         assert_eq!(adds[0].old_no, None);
         assert_eq!(adds[0].new_no, Some(1));

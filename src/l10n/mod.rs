@@ -19,7 +19,10 @@ impl Strings {
     }
 
     pub fn get(&self, key: &str) -> String {
-        self.map.get(key).cloned().unwrap_or_else(|| key.to_string())
+        self.map
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| key.to_string())
     }
 
     pub fn entries(&self) -> &HashMap<String, String> {

@@ -21,7 +21,9 @@ pub use error::AppError;
 pub fn start() {
     let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("GitOnLAN.exe"));
     if let Err(err) = run(&exe) {
-        let lang = model::Language::parse(&services::settings::load(&paths::AppPaths::from_exe(&exe)).language);
+        let lang = model::Language::parse(
+            &services::settings::load(&paths::AppPaths::from_exe(&exe)).language,
+        );
         let text = err.to_string();
         if text.to_lowercase().contains("webview") {
             shell::error_box(&l10n::Strings::load(lang).get("err.no_webview"));
@@ -76,6 +78,7 @@ fn run(exe: &Path) -> Result<(), AppError> {
             commands::set_window,
             commands::dismiss_prompt,
             commands::pick_folder,
+            commands::pick_share,
             commands::open_project,
             commands::rename_main,
             commands::work_diff,

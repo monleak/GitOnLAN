@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use windows::core::PCWSTR;
 use windows::Win32::Storage::FileSystem::{
-    GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES,
-    INVALID_FILE_ATTRIBUTES,
+    FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES, GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
+    SetFileAttributesW,
 };
+use windows::core::PCWSTR;
 
 use crate::ctx::Ctx;
 use crate::error::AppError;
@@ -25,7 +25,10 @@ pub struct ProjectConfig {
 
 impl Default for ProjectConfig {
     fn default() -> Self {
-        Self { shares: Vec::new(), local_only: Vec::new() }
+        Self {
+            shares: Vec::new(),
+            local_only: Vec::new(),
+        }
     }
 }
 
@@ -52,7 +55,8 @@ pub fn save(project: &Path, config: &ProjectConfig) -> Result<(), AppError> {
     hide_dir(&dir);
     let dest = dir.join("config.json");
     let tmp = dir.join("config.json.tmp");
-    let bytes = serde_json::to_vec_pretty(config).map_err(|err| AppError::Message(err.to_string()))?;
+    let bytes =
+        serde_json::to_vec_pretty(config).map_err(|err| AppError::Message(err.to_string()))?;
     util::atomic_write(&dest, &tmp, &bytes).map_err(|_| AppError::DataNotWritable)
 }
 
@@ -97,7 +101,9 @@ pub fn bind(ctx: &Ctx, path: &Path) -> Result<FolderKind, AppError> {
 }
 
 pub fn ensure_repo(ctx: &Ctx) -> Result<(), AppError> {
-    let project = ctx.project_path().ok_or(AppError::Message("project".into()))?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
     let dot = project.join(".git");
     if dot.is_file() {
         return Err(AppError::GitFile);
@@ -153,11 +159,11 @@ pub fn ensure_exclude(project: &Path) -> Result<(), AppError> {
 }
 
 pub fn add_share(ctx: &Ctx, raw: &str) -> bool {
-    let raw = raw.trim();
+    let raw = util::share_folder(raw);
     if raw.is_empty() || ctx.project_path().is_none() {
         return false;
     }
-    let id = util::share_id(raw);
+    let id = util::share_id(&raw);
     let mut added = false;
     let _ = ctx.update_config(|slot| {
         if slot.shares.iter().any(|share| util::share_id(share) == id) {
@@ -214,7 +220,10 @@ pub fn same_dir(left: &Path, right: &Path) -> bool {
 }
 
 fn folder_key(value: &str) -> String {
-    value.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+    value
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
 }
 
 fn hide_dir(path: &Path) {

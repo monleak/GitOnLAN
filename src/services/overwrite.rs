@@ -25,7 +25,12 @@ pub fn plan(ctx: &Ctx, share: &str) -> Result<OverwritePlan, AppError> {
     if !(ahead && behind) {
         return Err(AppError::Message(relation_name(ahead, behind).into()));
     }
-    let commits = git::read_log(&ctx.git, &format!("{}..{reference}", git::LOCAL), None, true)?;
+    let commits = git::read_log(
+        &ctx.git,
+        &format!("{}..{reference}", git::LOCAL),
+        None,
+        true,
+    )?;
     Ok(OverwritePlan {
         share: share.to_string(),
         oid,
@@ -33,7 +38,11 @@ pub fn plan(ctx: &Ctx, share: &str) -> Result<OverwritePlan, AppError> {
     })
 }
 
-pub fn run(ctx: &Ctx, plan: &OverwritePlan, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -> Result<(), AppError> {
+pub fn run(
+    ctx: &Ctx,
+    plan: &OverwritePlan,
+    choice: &dyn Fn(&str, &LockInfo) -> LockAction,
+) -> Result<(), AppError> {
     push::fetch_share(ctx, &plan.share)?;
     let oid = git::rev_parse(&ctx.git, &share_ref(&plan.share))?;
     if oid != plan.oid {
@@ -43,7 +52,9 @@ pub fn run(ctx: &Ctx, plan: &OverwritePlan, choice: &dyn Fn(&str, &LockInfo) -> 
         crate::model::ShareOutcome::Pushed => Ok(()),
         crate::model::ShareOutcome::Newer => Err(AppError::StalePreview),
         crate::model::ShareOutcome::Locked(info) => Err(AppError::Locked(info)),
-        crate::model::ShareOutcome::Unreachable => Err(AppError::ShareUnreachable(plan.share.clone())),
+        crate::model::ShareOutcome::Unreachable => {
+            Err(AppError::ShareUnreachable(plan.share.clone()))
+        }
         crate::model::ShareOutcome::Empty => Err(AppError::EmptyShare),
         crate::model::ShareOutcome::Unrelated => Err(AppError::Message("unrelated".into())),
         crate::model::ShareOutcome::Failed(detail) => Err(AppError::Message(detail)),

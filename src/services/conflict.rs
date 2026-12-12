@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, author_config, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::model::{ConflictKind, Side};
 use crate::util::{self, form_group_key};
 
@@ -19,7 +19,11 @@ pub fn list_files(ctx: &Ctx) -> Result<Vec<ConflictFile>, AppError> {
         let rel = util::rel_slash(&path);
         let binary = is_binary(ctx, &rel)?;
         let group = form_group_key(&rel);
-        files.push(ConflictFile { path: rel, binary, group });
+        files.push(ConflictFile {
+            path: rel,
+            binary,
+            group,
+        });
     }
     files.sort_by(|a, b| {
         a.group
@@ -29,14 +33,21 @@ pub fn list_files(ctx: &Ctx) -> Result<Vec<ConflictFile>, AppError> {
     Ok(files)
 }
 
-pub fn apply_choices(ctx: &Ctx, choices: &[(String, Side)], kind: ConflictKind) -> Result<(), AppError> {
+pub fn apply_choices(
+    ctx: &Ctx,
+    choices: &[(String, Side)],
+    kind: ConflictKind,
+) -> Result<(), AppError> {
     let files = list_files(ctx)?;
     let mut expanded: Vec<(String, Side)> = Vec::new();
     for (path, side) in choices {
         let rel = util::rel_slash(path);
         let group = form_group_key(&rel);
         if let Some(group) = group {
-            for file in files.iter().filter(|file| file.group.as_deref() == Some(group.as_str())) {
+            for file in files
+                .iter()
+                .filter(|file| file.group.as_deref() == Some(group.as_str()))
+            {
                 if !expanded.iter().any(|(have, _)| have == &file.path) {
                     expanded.push((file.path.clone(), *side));
                 }
@@ -75,7 +86,9 @@ pub fn finish(ctx: &Ctx, kind: ConflictKind, author: &str) -> Result<(), AppErro
             }
         }
         ConflictKind::StashPop => {
-            let reset = ctx.git.run(GitCall::new(["reset", "-q"]).log(LogMode::Always))?;
+            let reset = ctx
+                .git
+                .run(GitCall::new(["reset", "-q"]).log(LogMode::Always))?;
             if reset.code != 0 {
                 return Err(classify("", &reset));
             }
@@ -98,12 +111,24 @@ pub fn finish(ctx: &Ctx, kind: ConflictKind, author: &str) -> Result<(), AppErro
 
 fn apply_one(ctx: &Ctx, path: &str, side: Side, kind: ConflictKind) -> Result<(), AppError> {
     if side == Side::Manual {
-        let added = ctx.git.run(GitCall::new(["add", "--", path]).literal().log(LogMode::Always))?;
+        let added = ctx.git.run(
+            GitCall::new(["add", "--", path])
+                .literal()
+                .log(LogMode::Always),
+        )?;
         if added.code == 0 {
             return Ok(());
         }
-        let removed = ctx.git.run(GitCall::new(["rm", "-f", "--", path]).literal().log(LogMode::Always))?;
-        return if removed.code == 0 { Ok(()) } else { Err(classify("", &removed)) };
+        let removed = ctx.git.run(
+            GitCall::new(["rm", "-f", "--", path])
+                .literal()
+                .log(LogMode::Always),
+        )?;
+        return if removed.code == 0 {
+            Ok(())
+        } else {
+            Err(classify("", &removed))
+        };
     }
     let flag = match (kind, side) {
         (ConflictKind::StashPop, Side::Mine) => "--theirs",
@@ -119,8 +144,16 @@ fn apply_one(ctx: &Ctx, path: &str, side: Side, kind: ConflictKind) -> Result<()
         _ => b'2',
     };
     if !stage_exists(ctx, path, stage)? {
-        let removed = ctx.git.run(GitCall::new(["rm", "-f", "--", path]).literal().log(LogMode::Always))?;
-        return if removed.code == 0 { Ok(()) } else { Err(classify("", &removed)) };
+        let removed = ctx.git.run(
+            GitCall::new(["rm", "-f", "--", path])
+                .literal()
+                .log(LogMode::Always),
+        )?;
+        return if removed.code == 0 {
+            Ok(())
+        } else {
+            Err(classify("", &removed))
+        };
     }
     let checkout = ctx.git.run(
         GitCall::new(["checkout", flag, "--", path])
@@ -130,7 +163,11 @@ fn apply_one(ctx: &Ctx, path: &str, side: Side, kind: ConflictKind) -> Result<()
     if checkout.code != 0 {
         return Err(classify("", &checkout));
     }
-    let added = ctx.git.run(GitCall::new(["add", "--", path]).literal().log(LogMode::Always))?;
+    let added = ctx.git.run(
+        GitCall::new(["add", "--", path])
+            .literal()
+            .log(LogMode::Always),
+    )?;
     if added.code != 0 {
         return Err(classify("", &added));
     }

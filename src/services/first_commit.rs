@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, author_config, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::l10n::Strings;
 use crate::model::{LockAction, LockInfo, ShareOutcome};
 use crate::services::commit::commit_index;
@@ -25,7 +25,9 @@ pub fn create_first(
     if author.trim().is_empty() {
         return Err(AppError::NoAuthor);
     }
-    let project = ctx.project_path().ok_or(AppError::Message("project".into()))?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
     if git::repo_info(&ctx.git).has_commit {
         return Err(AppError::Message("repo-exists".into()));
     }
@@ -109,7 +111,11 @@ fn write_meta(project: &Path, patterns: &[String]) -> Result<(), AppError> {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join("\r\n");
-    let ignore = if ignore.is_empty() { "\r\n".into() } else { format!("{ignore}\r\n") };
+    let ignore = if ignore.is_empty() {
+        "\r\n".into()
+    } else {
+        format!("{ignore}\r\n")
+    };
     std::fs::write(project.join(".gitignore"), ignore)?;
     std::fs::write(project.join(".gitattributes"), "* text=auto eol=crlf\r\n")?;
     Ok(())
@@ -127,7 +133,11 @@ fn restore_meta(project: &Path, name: &str, previous: Option<Vec<u8>>) {
     }
 }
 
-pub fn publish(ctx: &Ctx, share: &str, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -> ShareOutcome {
+pub fn publish(
+    ctx: &Ctx,
+    share: &str,
+    choice: &dyn Fn(&str, &LockInfo) -> LockAction,
+) -> ShareOutcome {
     if let Err(err) = push::init_bare(ctx, share) {
         return push::outcome_from(err);
     }
@@ -136,15 +146,13 @@ pub fn publish(ctx: &Ctx, share: &str, choice: &dyn Fn(&str, &LockInfo) -> LockA
         Err(outcome) => return outcome,
     };
     let url = util::to_git_url(share);
-    let output = match ctx.git.run(
-        author_config(
-            GitCall::new(["push", &url, "HEAD:refs/heads/main"])
-                .worktree(false)
-                .label(share)
-                .log(LogMode::Always),
-            &ctx.author(),
-        ),
-    ) {
+    let output = match ctx.git.run(author_config(
+        GitCall::new(["push", &url, "HEAD:refs/heads/main"])
+            .worktree(false)
+            .label(share)
+            .log(LogMode::Always),
+        &ctx.author(),
+    )) {
         Ok(output) => output,
         Err(err) => {
             drop(lock);

@@ -77,10 +77,19 @@ pub fn repo_info(git: &GitRunner) -> RepoInfo {
     };
     let main_exists = ref_ok(git, "refs/heads/main");
     let pull_stash = ref_ok(git, PULL_STASH_REF);
-    let foreign = ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "BISECT_LOG"]
-        .iter()
-        .any(|name| git.marker_exists(name));
-    let unmerged = if has_commit { unmerged_paths(git) } else { Vec::new() };
+    let foreign = [
+        "rebase-merge",
+        "rebase-apply",
+        "CHERRY_PICK_HEAD",
+        "BISECT_LOG",
+    ]
+    .iter()
+    .any(|name| git.marker_exists(name));
+    let unmerged = if has_commit {
+        unmerged_paths(git)
+    } else {
+        Vec::new()
+    };
     let conflict = if git.marker_exists("MERGE_HEAD") {
         Some(ConflictKind::Merge)
     } else if git.marker_exists("REVERT_HEAD") {
@@ -150,7 +159,11 @@ pub fn on_branch(git: &GitRunner) -> bool {
 }
 
 pub fn rev_parse(git: &GitRunner, rev: &str) -> Result<String, AppError> {
-    let output = git.run(GitCall::new(["rev-parse", rev]).worktree(false).log(LogMode::OnError))?;
+    let output = git.run(
+        GitCall::new(["rev-parse", rev])
+            .worktree(false)
+            .log(LogMode::OnError),
+    )?;
     if output.code != 0 {
         return Err(classify("", &output));
     }
@@ -166,7 +179,11 @@ pub fn merge_base(git: &GitRunner, left: &str, right: &str) -> Result<Option<Str
     )?;
     if output.code == 0 {
         let oid = output.stdout_trimmed();
-        if oid.is_empty() { Ok(None) } else { Ok(Some(oid)) }
+        if oid.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(oid))
+        }
     } else if output.code == 1 {
         Ok(None)
     } else {
@@ -256,7 +273,8 @@ impl StatusEntry {
 
 pub fn status_entries(git: &GitRunner) -> Result<Vec<StatusEntry>, AppError> {
     let output = git.run(
-        GitCall::new(["status", "--porcelain", "-z", "--untracked-files=all"]).log(LogMode::OnError),
+        GitCall::new(["status", "--porcelain", "-z", "--untracked-files=all"])
+            .log(LogMode::OnError),
     )?;
     if output.code != 0 {
         return Err(classify("", &output));
@@ -376,7 +394,10 @@ pub fn read_log(
     limit: Option<u32>,
     reverse: bool,
 ) -> Result<Vec<LogCommit>, AppError> {
-    let mut args = vec!["log".to_string(), "--format=%H%x1f%an%x1f%cI%x1f%P%x1f%B%x1e".to_string()];
+    let mut args = vec![
+        "log".to_string(),
+        "--format=%H%x1f%an%x1f%cI%x1f%P%x1f%B%x1e".to_string(),
+    ];
     if reverse {
         args.push("--reverse".into());
     }
@@ -410,7 +431,11 @@ pub fn parse_log(text: &str) -> Vec<LogCommit> {
                 .split_whitespace()
                 .map(|s| s.to_string())
                 .collect();
-            let message = fields.next().unwrap_or("").trim_matches(['\r', '\n']).to_string();
+            let message = fields
+                .next()
+                .unwrap_or("")
+                .trim_matches(['\r', '\n'])
+                .to_string();
             Some(LogCommit {
                 oid,
                 author,
@@ -423,5 +448,8 @@ pub fn parse_log(text: &str) -> Vec<LogCommit> {
 }
 
 pub fn subject_of(message: &str) -> &str {
-    message.lines().find(|line| !line.trim().is_empty()).unwrap_or("")
+    message
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
 }

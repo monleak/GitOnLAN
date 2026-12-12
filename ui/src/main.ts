@@ -708,9 +708,13 @@ function sharesView(snap: Snapshot) {
   const line = el("div", "share-line");
   const input = document.createElement("input");
   input.className = "line";
-  input.placeholder = "\\\\MAY\\share\\ten.git";
+  input.placeholder = "\\\\MAY\\share\\thu-muc";
   input.dataset.focus = "share-input";
-  line.append(input, button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound));
+  line.append(
+    input,
+    button("btn", s()["shares.pick"], () => { void guard(pickShare); }, ui.busy || !snap.bound),
+    button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound),
+  );
   const tableWrap = el("div", "scroll");
   tableWrap.dataset.scroll = "shares";
   const table = document.createElement("table");
@@ -775,9 +779,14 @@ function welcome(snap: Snapshot) {
   const shares = el("div", "share-line");
   const input = document.createElement("input");
   input.className = "line";
-  input.placeholder = "\\\\MAY\\share\\ten.git";
+  input.placeholder = "\\\\MAY\\share\\thu-muc";
   input.disabled = !snap.bound;
-  shares.append(input, button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, !snap.bound || ui.busy), button("btn", s()["common.remove"], () => { void guard(() => removeShare(shareRows(snap).find((row) => row.url === ui.share) || plainRow(ui.share))); }, !snap.bound || ui.busy || !ui.share));
+  shares.append(
+    input,
+    button("btn", s()["shares.pick"], () => { void guard(pickShare); }, !snap.bound || ui.busy),
+    button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, !snap.bound || ui.busy),
+    button("btn", s()["common.remove"], () => { void guard(() => removeShare(shareRows(snap).find((row) => row.url === ui.share) || plainRow(ui.share))); }, !snap.bound || ui.busy || !ui.share),
+  );
   node.append(shares);
   const list = el("div");
   for (const url of snap.shares) {
@@ -971,6 +980,11 @@ async function refreshProbe() {
   } finally {
     if (!ui.busy) ui.foot = "";
   }
+}
+
+async function pickShare() {
+  const path = await api.pickShare(s()["shares.pick.title"]);
+  if (path) await addShare(path);
 }
 
 async function addShare(raw: string) {

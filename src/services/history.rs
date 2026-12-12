@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, classify};
 use crate::model::{ConflictKind, DiffText, FileStatus, Side, WorkFile};
 use crate::services::conflict::{self, ConflictFile};
 use crate::services::working_files;
@@ -153,12 +153,26 @@ pub fn diff(ctx: &Ctx, oid: &str, path: &str, status: FileStatus) -> Result<Diff
         let parent_oid = parent.stdout_trimmed();
         working_files::load_diff(
             ctx,
-            vec!["diff".into(), "-U3".into(), parent_oid, oid.into(), "--".into(), rel],
+            vec![
+                "diff".into(),
+                "-U3".into(),
+                parent_oid,
+                oid.into(),
+                "--".into(),
+                rel,
+            ],
         )
     } else {
         working_files::load_diff(
             ctx,
-            vec!["show".into(), "--format=".into(), "-U3".into(), oid.into(), "--".into(), rel],
+            vec![
+                "show".into(),
+                "--format=".into(),
+                "-U3".into(),
+                oid.into(),
+                "--".into(),
+                rel,
+            ],
         )
     }
 }
@@ -238,9 +252,13 @@ mod tests {
 
 fn branch_tips(ctx: &Ctx) -> Result<Vec<(String, String)>, AppError> {
     let output = ctx.git.run(
-        GitCall::new(["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"])
-            .worktree(false)
-            .log(LogMode::Silent),
+        GitCall::new([
+            "for-each-ref",
+            "--format=%(refname:short) %(objectname)",
+            "refs/heads",
+        ])
+        .worktree(false)
+        .log(LogMode::Silent),
     )?;
     if output.code != 0 {
         return Err(classify("", &output));

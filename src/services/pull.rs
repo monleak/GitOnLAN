@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, author_config, classify, GitCall, LogCommit, LogMode};
+use crate::git::{self, GitCall, LogCommit, LogMode, author_config, classify};
 use crate::l10n::Strings;
 use crate::model::{ConflictKind, FileStatus, LockAction, LockInfo, Side};
 use crate::services::conflict::{self, ConflictFile};
@@ -80,36 +80,45 @@ pub fn apply(
     }
     let reference = share_ref(&preview.share);
     if git::is_ancestor(&ctx.git, git::LOCAL, &reference)? {
-        let output = ctx.git.run(
-            author_config(
-                GitCall::new(["merge", "--ff-only", &reference]).log(LogMode::Always),
-                &author,
-            ),
-        )?;
+        let output = ctx.git.run(author_config(
+            GitCall::new(["merge", "--ff-only", &reference]).log(LogMode::Always),
+            &author,
+        ))?;
         if output.code != 0 {
             return Err(classify(&preview.share, &output));
         }
     } else {
         let message = Strings::load(ctx.language()).get("msg.merge_share");
         let output = ctx.git.run(author_config(
-            GitCall::new(["merge", "-m", &message, &reference]).log(LogMode::Always).ok_codes(&[0, 1]),
+            GitCall::new(["merge", "-m", &message, &reference])
+                .log(LogMode::Always)
+                .ok_codes(&[0, 1]),
             &author,
         ))?;
         if output.code != 0 && !ctx.git.marker_exists("MERGE_HEAD") {
             return Err(classify(&preview.share, &output));
         }
         if !resolve_all(ctx, ConflictKind::Merge, resolve)? {
-            return Ok(PullOutcome { paused: true, push: None });
+            return Ok(PullOutcome {
+                paused: true,
+                push: None,
+            });
         }
         conflict::finish(ctx, ConflictKind::Merge, &author)?;
     }
     if stash_exists(ctx) {
         if !pop_stash(ctx, resolve)? {
-            return Ok(PullOutcome { paused: true, push: None });
+            return Ok(PullOutcome {
+                paused: true,
+                push: None,
+            });
         }
     }
     let push = push::push_all(ctx, choice).ok();
-    Ok(PullOutcome { paused: false, push })
+    Ok(PullOutcome {
+        paused: false,
+        push,
+    })
 }
 
 fn resume(
@@ -120,23 +129,35 @@ fn resume(
 ) -> Result<PullOutcome, AppError> {
     if ctx.git.marker_exists("MERGE_HEAD") {
         if !resolve_all(ctx, ConflictKind::Merge, resolve)? {
-            return Ok(PullOutcome { paused: true, push: None });
+            return Ok(PullOutcome {
+                paused: true,
+                push: None,
+            });
         }
         conflict::finish(ctx, ConflictKind::Merge, author)?;
     }
     if stash_exists(ctx) {
         if git::unmerged_paths(&ctx.git).is_empty() {
             if !pop_stash(ctx, resolve)? {
-                return Ok(PullOutcome { paused: true, push: None });
+                return Ok(PullOutcome {
+                    paused: true,
+                    push: None,
+                });
             }
         } else if !resolve_all(ctx, ConflictKind::StashPop, resolve)? {
-            return Ok(PullOutcome { paused: true, push: None });
+            return Ok(PullOutcome {
+                paused: true,
+                push: None,
+            });
         } else {
             conflict::finish(ctx, ConflictKind::StashPop, author)?;
         }
     }
     let push = push::push_all(ctx, choice).ok();
-    Ok(PullOutcome { paused: false, push })
+    Ok(PullOutcome {
+        paused: false,
+        push,
+    })
 }
 
 fn resolve_all(
@@ -200,14 +221,26 @@ fn move_collisions(ctx: &Ctx, preview: &PullPreview) -> Result<(), AppError> {
 
 fn stash_overlaps(ctx: &Ctx, preview: &PullPreview) -> Result<Vec<String>, AppError> {
     let dirty = crate::services::working_files::tracked_dirty(ctx)?;
-    let changing: std::collections::HashSet<_> = preview.files.iter().map(|file| file.path.clone()).collect();
-    Ok(dirty.into_iter().filter(|path| changing.contains(path)).collect())
+    let changing: std::collections::HashSet<_> =
+        preview.files.iter().map(|file| file.path.clone()).collect();
+    Ok(dirty
+        .into_iter()
+        .filter(|path| changing.contains(path))
+        .collect())
 }
 
 fn stash_paths(ctx: &Ctx, paths: &[String]) -> Result<(), AppError> {
-    let mut args = vec!["stash".to_string(), "push".into(), "-m".into(), "gitonlan".into(), "--".into()];
+    let mut args = vec![
+        "stash".to_string(),
+        "push".into(),
+        "-m".into(),
+        "gitonlan".into(),
+        "--".into(),
+    ];
     args.extend(paths.iter().cloned());
-    let output = ctx.git.run(GitCall::new(args).literal().log(LogMode::Always))?;
+    let output = ctx
+        .git
+        .run(GitCall::new(args).literal().log(LogMode::Always))?;
     if output.code != 0 {
         return Err(classify("", &output));
     }
@@ -246,7 +279,9 @@ fn reachable_ahead(ctx: &Ctx) -> Result<Vec<String>, AppError> {
         if git::merge_base(&ctx.git, git::LOCAL, &reference)?.is_none() {
             continue;
         }
-        if remote != git::rev_parse(&ctx.git, git::LOCAL)? && !git::is_ancestor(&ctx.git, &remote, git::LOCAL)? {
+        if remote != git::rev_parse(&ctx.git, git::LOCAL)?
+            && !git::is_ancestor(&ctx.git, &remote, git::LOCAL)?
+        {
             ahead.push(share);
         }
     }
@@ -280,16 +315,24 @@ fn build_preview(ctx: &Ctx, share: &str) -> Result<PullPreview, AppError> {
     let range = format!("{}..{reference}", git::LOCAL);
     let commits = git::read_log(&ctx.git, &range, None, true)?;
     let diff = ctx.git.run(
-        GitCall::new(["diff", "--name-status", "-z", &format!("{}...{reference}", git::LOCAL)])
-            .log(LogMode::OnError)
-            .ok_codes(&[0, 1]),
+        GitCall::new([
+            "diff",
+            "--name-status",
+            "-z",
+            &format!("{}...{reference}", git::LOCAL),
+        ])
+        .log(LogMode::OnError)
+        .ok_codes(&[0, 1]),
     )?;
     let names = git::parse_name_status_z(&diff.stdout);
     let binary = binary_paths(ctx, &format!("{}...{reference}", git::LOCAL))?;
     let ours = our_paths(ctx, &reference)?;
     let conflicts = conflict_paths(ctx, &reference)?;
     let status = git::status_entries(&ctx.git).unwrap_or_default();
-    let dirty_paths: Vec<String> = status.iter().map(|entry| util::rel_slash(&entry.path)).collect();
+    let dirty_paths: Vec<String> = status
+        .iter()
+        .map(|entry| util::rel_slash(&entry.path))
+        .collect();
     let untracked: Vec<String> = status
         .iter()
         .filter(|entry| entry.x == b'?' || entry.y == b'?')
@@ -298,7 +341,8 @@ fn build_preview(ctx: &Ctx, share: &str) -> Result<PullPreview, AppError> {
     let mut files = Vec::new();
     for item in names {
         let path = util::rel_slash(&item.path);
-        let move_aside = item.status == FileStatus::Added && untracked.iter().any(|have| util::same_rel(have, &path));
+        let move_aside = item.status == FileStatus::Added
+            && untracked.iter().any(|have| util::same_rel(have, &path));
         let dirty = !move_aside && dirty_paths.iter().any(|have| util::same_rel(have, &path));
         files.push(PreviewFile {
             committed_by_us: ours.iter().any(|have| util::same_rel(have, &path)),
@@ -310,7 +354,10 @@ fn build_preview(ctx: &Ctx, share: &str) -> Result<PullPreview, AppError> {
             path,
         });
     }
-    let unpushed = git::count_commits(&ctx.git, &[git::LOCAL.into(), "--not".into(), reference.clone()])?;
+    let unpushed = git::count_commits(
+        &ctx.git,
+        &[git::LOCAL.into(), "--not".into(), reference.clone()],
+    )?;
     Ok(PullPreview {
         share: share.to_string(),
         oid,
@@ -337,7 +384,10 @@ fn our_paths(ctx: &Ctx, reference: &str) -> Result<Vec<String>, AppError> {
             .log(LogMode::OnError)
             .ok_codes(&[0, 1]),
     )?;
-    Ok(git::split_z(&output.stdout).into_iter().map(|path| util::rel_slash(&path)).collect())
+    Ok(git::split_z(&output.stdout)
+        .into_iter()
+        .map(|path| util::rel_slash(&path))
+        .collect())
 }
 
 fn conflict_paths(ctx: &Ctx, reference: &str) -> Result<Vec<String>, AppError> {
@@ -380,11 +430,21 @@ fn binary_paths(ctx: &Ctx, range: &str) -> Result<Vec<String>, AppError> {
     Ok(paths)
 }
 
-pub fn preview_diff(ctx: &Ctx, preview: &PullPreview, path: &str) -> Result<crate::model::DiffText, AppError> {
+pub fn preview_diff(
+    ctx: &Ctx,
+    preview: &PullPreview,
+    path: &str,
+) -> Result<crate::model::DiffText, AppError> {
     let reference = share_ref(&preview.share);
     let range = format!("main...{reference}");
     crate::services::working_files::load_diff(
         ctx,
-        vec!["diff".into(), "-U3".into(), range, "--".into(), util::rel_slash(path)],
+        vec![
+            "diff".into(),
+            "-U3".into(),
+            range,
+            "--".into(),
+            util::rel_slash(path),
+        ],
     )
 }

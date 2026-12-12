@@ -47,32 +47,36 @@ pub fn watch(ctx: &Ctx) -> Result<Watch, AppError> {
         }
         rows.push(read_share(ctx, share));
     }
-    let reached: Vec<_> = rows.iter().filter(|row| row.relation.is_some_and(|relation| relation.counts())).collect();
+    let reached: Vec<_> = rows
+        .iter()
+        .filter(|row| row.relation.is_some_and(|relation| relation.counts()))
+        .collect();
     let reached_any = rows.iter().any(|row| row.reachable);
-    let (incoming, outgoing, incoming_author) = if !reached.is_empty() && git::rev_parse(&ctx.git, git::LOCAL).is_ok() {
-        let refs: Vec<String> = reached.iter().map(|row| share_ref(&row.url)).collect();
-        let mut incoming_args = refs.clone();
-        incoming_args.push("--not".into());
-        incoming_args.push(git::LOCAL.into());
-        let incoming = git::count_commits(&ctx.git, &incoming_args).unwrap_or(0);
-        let mut outgoing = 0u32;
-        for row in &reached {
-            let count = git::count_commits(
-                &ctx.git,
-                &[git::LOCAL.into(), "--not".into(), share_ref(&row.url)],
-            )
-            .unwrap_or(0);
-            outgoing = outgoing.max(count);
-        }
-        let author = if incoming > 0 {
-            single_author(ctx, &refs)
+    let (incoming, outgoing, incoming_author) =
+        if !reached.is_empty() && git::rev_parse(&ctx.git, git::LOCAL).is_ok() {
+            let refs: Vec<String> = reached.iter().map(|row| share_ref(&row.url)).collect();
+            let mut incoming_args = refs.clone();
+            incoming_args.push("--not".into());
+            incoming_args.push(git::LOCAL.into());
+            let incoming = git::count_commits(&ctx.git, &incoming_args).unwrap_or(0);
+            let mut outgoing = 0u32;
+            for row in &reached {
+                let count = git::count_commits(
+                    &ctx.git,
+                    &[git::LOCAL.into(), "--not".into(), share_ref(&row.url)],
+                )
+                .unwrap_or(0);
+                outgoing = outgoing.max(count);
+            }
+            let author = if incoming > 0 {
+                single_author(ctx, &refs)
+            } else {
+                None
+            };
+            (Some(incoming), Some(outgoing), author)
         } else {
-            None
+            (None, None, None)
         };
-        (Some(incoming), Some(outgoing), author)
-    } else {
-        (None, None, None)
-    };
     Ok(Watch {
         incoming,
         outgoing,
@@ -116,14 +120,27 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
             relation: None,
             older_than: None,
             lock,
-            summary: tip.as_ref().map(|tip| git::subject_of(&tip.message).to_string()).unwrap_or_default(),
-            author: tip.as_ref().map(|tip| tip.author.clone()).unwrap_or_default(),
-            when: tip.as_ref().map(|tip| util::format_local_time(&tip.when)).unwrap_or_default(),
+            summary: tip
+                .as_ref()
+                .map(|tip| git::subject_of(&tip.message).to_string())
+                .unwrap_or_default(),
+            author: tip
+                .as_ref()
+                .map(|tip| tip.author.clone())
+                .unwrap_or_default(),
+            when: tip
+                .as_ref()
+                .map(|tip| util::format_local_time(&tip.when))
+                .unwrap_or_default(),
             ahead: false,
             behind: false,
         };
     }
-    if git::merge_base(&ctx.git, git::LOCAL, &share_ref(share)).ok().flatten().is_none() {
+    if git::merge_base(&ctx.git, git::LOCAL, &share_ref(share))
+        .ok()
+        .flatten()
+        .is_none()
+    {
         return ShareSnapshot {
             url: share.to_string(),
             host,
@@ -132,9 +149,18 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
             relation: Some(Relation::Unrelated),
             older_than: None,
             lock,
-            summary: tip.as_ref().map(|tip| git::subject_of(&tip.message).to_string()).unwrap_or_default(),
-            author: tip.as_ref().map(|tip| tip.author.clone()).unwrap_or_default(),
-            when: tip.as_ref().map(|tip| util::format_local_time(&tip.when)).unwrap_or_default(),
+            summary: tip
+                .as_ref()
+                .map(|tip| git::subject_of(&tip.message).to_string())
+                .unwrap_or_default(),
+            author: tip
+                .as_ref()
+                .map(|tip| tip.author.clone())
+                .unwrap_or_default(),
+            when: tip
+                .as_ref()
+                .map(|tip| util::format_local_time(&tip.when))
+                .unwrap_or_default(),
             ahead: false,
             behind: false,
         };
@@ -162,9 +188,18 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
         relation,
         older_than: None,
         lock,
-        summary: tip.as_ref().map(|tip| git::subject_of(&tip.message).to_string()).unwrap_or_default(),
-        author: tip.as_ref().map(|tip| tip.author.clone()).unwrap_or_default(),
-        when: tip.as_ref().map(|tip| util::format_local_time(&tip.when)).unwrap_or_default(),
+        summary: tip
+            .as_ref()
+            .map(|tip| git::subject_of(&tip.message).to_string())
+            .unwrap_or_default(),
+        author: tip
+            .as_ref()
+            .map(|tip| tip.author.clone())
+            .unwrap_or_default(),
+        when: tip
+            .as_ref()
+            .map(|tip| util::format_local_time(&tip.when))
+            .unwrap_or_default(),
         ahead,
         behind,
     }

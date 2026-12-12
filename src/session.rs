@@ -168,7 +168,8 @@ impl Gate {
                 started: info.started.clone(),
             },
         );
-        rx.recv_timeout(Duration::from_secs(30 * 60)).unwrap_or(LockAction::Skip)
+        rx.recv_timeout(Duration::from_secs(30 * 60))
+            .unwrap_or(LockAction::Skip)
     }
 
     pub fn ask_conflict(

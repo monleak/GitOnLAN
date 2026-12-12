@@ -12,7 +12,10 @@ pub fn inspect(ctx: &Ctx) -> Result<Watch, AppError> {
     Ok(watch)
 }
 
-pub fn update_older(ctx: &Ctx, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -> Result<PushReport, AppError> {
+pub fn update_older(
+    ctx: &Ctx,
+    choice: &dyn Fn(&str, &LockInfo) -> LockAction,
+) -> Result<PushReport, AppError> {
     let mut rows = share_watch::watch(ctx)?.rows;
     apply_older(ctx, &mut rows)?;
     let Some(newest) = newest_oid(ctx, &rows)? else {
@@ -54,7 +57,10 @@ fn apply_older(ctx: &Ctx, rows: &mut [ShareSnapshot]) -> Result<(), AppError> {
     }
     let name = newest_hosts[0].clone();
     for index in &reached {
-        if !newest_hosts.iter().any(|host| host == &rows[*index].host && rows[*index].oid == rows[reached[0]].oid) {
+        if !newest_hosts
+            .iter()
+            .any(|host| host == &rows[*index].host && rows[*index].oid == rows[reached[0]].oid)
+        {
             let is_newest = reached.iter().all(|other| {
                 rows[*other].oid == rows[*index].oid
                     || git::is_ancestor(

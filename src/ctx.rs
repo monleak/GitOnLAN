@@ -1,5 +1,5 @@
-use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use crate::git::GitRunner;
 use crate::log::Logger;
@@ -37,7 +37,10 @@ impl Ctx {
     }
 
     pub fn read_config(&self) -> ProjectConfig {
-        self.project.lock().unwrap_or_else(|err| err.into_inner()).clone()
+        self.project
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone()
     }
 
     pub fn update_config(&self, f: impl FnOnce(&mut ProjectConfig)) -> bool {

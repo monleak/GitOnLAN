@@ -21,7 +21,11 @@ impl Logger {
         let Ok(_guard) = self.lock.lock() else {
             return;
         };
-        let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&self.path) else {
+        let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+        else {
             return;
         };
         let _ = writeln!(file, "{} {}", crate::util::now_rfc3339(), one_line(text));

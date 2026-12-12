@@ -12,7 +12,7 @@ WebView2 Evergreen cài riêng trên máy, bằng bộ cài của Microsoft, tr�
 
 Giao diện là Tauri 2. Trang HTML, CSS, và TypeScript build bằng Vite, nhúng vào exe lúc build. Cửa sổ không viền hệ thống (`decorations: false`), nền đặc `#fcfdfc`. Trang vẽ thanh cửa sổ của chính nó: kéo, thu nhỏ, phóng, đóng. WebView2 đã cài trên máy vẽ trang.
 
-Hồ sơ WebView2 (cache, localStorage) là `data\webview`, đặt bằng `WebviewWindowBuilder::data_directory` với đường dẫn tuyệt đối, sau khi tạo thư mục. Không đi qua `dataDirectory` trong file cấu hình Tauri, vì mục đó nằm dưới thư mục dữ liệu của Windows. App không gọi `app_data_dir` hay `app_local_data_dir`. Không dùng plugin store, fs, shell, hay updater của Tauri. Trang không có quyền đọc đĩa. Hộp chọn thư mục là `IFileDialog` trong Rust, mở qua một lệnh.
+Hồ sơ WebView2 (cache, localStorage) là `data\webview`, đặt bằng `WebviewWindowBuilder::data_directory` với đường dẫn tuyệt đối, sau khi tạo thư mục. Không đi qua `dataDirectory` trong file cấu hình Tauri, vì mục đó nằm dưới thư mục dữ liệu của Windows. App không gọi `app_data_dir` hay `app_local_data_dir`. Không dùng plugin store, fs, shell, hay updater của Tauri. Trang không có quyền đọc đĩa. Hộp chọn thư mục chương trình và hộp chọn ổ chung đều là `IFileDialog` trong Rust, mỗi hộp một lệnh. Hộp ổ chung có mã riêng để nhớ chỗ vừa chọn, và mở mặc định ở thư mục Mạng. Đường dẫn trả về là đường dẫn hệ thống. Ổ đĩa đã ánh xạ được đổi thành UNC bằng `WNetGetUniversalNameW` trước khi lưu. Hộp này chỉ nhận thư mục. Thành phần cuối đúng `.git` bị bỏ, app lưu thư mục chứa nó. Thư mục có tên `ten.git` giữ nguyên.
 
 Trang chỉ nói với Rust qua lệnh Tauri. Lệnh gọi service. Lệnh nào chạy Git là lệnh `async`, phần Git vẫn đi qua hàng đợi một lệnh một lúc, webview không bị khoá. Bản phát hành không mở cổng và không chạy Vite. `tauri dev` chỉ dùng trên máy build.
 
@@ -107,7 +107,7 @@ Thư mục `.gitonlan` nằm trong thư mục chương trình, cạnh `.git`. Tr
 }
 ```
 
-`shares` là đúng chuỗi UNC người dùng đã khai. `localOnly` là các file giữ riêng của máy này, đường dẫn tương đối so với thư mục chương trình, dùng dấu `/`.
+`shares` là đúng chuỗi UNC người dùng đã khai, hoặc đường dẫn hệ thống lấy từ hộp chọn thư mục sau khi đổi ổ ánh xạ thành UNC. `localOnly` là các file giữ riêng của máy này, đường dẫn tương đối so với thư mục chương trình, dùng dấu `/`.
 
 Ghi như `settings.json`: viết `config.json.tmp` trong `.gitonlan\` rồi `MoveFileExW` đè file cũ. App tạo thư mục ở lần ghi đầu và đặt thuộc tính ẩn, như Git làm với `.git`. Thiếu thư mục hoặc thiếu file thì hai danh sách trống.
 

@@ -67,9 +67,27 @@ fn init_bare(ctx: &Ctx, share: &Path) {
     let parent = share.parent().unwrap();
     fs::create_dir_all(parent).unwrap();
     let output = raw(ctx, parent, &["init", "--bare", &share.to_string_lossy()]);
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let pointed = raw(ctx, parent, &["--git-dir", &share.to_string_lossy(), "symbolic-ref", "HEAD", "refs/heads/main"]);
-    assert!(pointed.status.success(), "{}", String::from_utf8_lossy(&pointed.stderr));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let pointed = raw(
+        ctx,
+        parent,
+        &[
+            "--git-dir",
+            &share.to_string_lossy(),
+            "symbolic-ref",
+            "HEAD",
+            "refs/heads/main",
+        ],
+    );
+    assert!(
+        pointed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pointed.stderr)
+    );
 }
 
 fn raw(ctx: &Ctx, dir: &Path, args: &[&str]) -> std::process::Output {
@@ -88,11 +106,13 @@ fn commit_file(ctx: &Ctx, path: &Path, body: &str) {
     fs::write(project.join(path), body).unwrap();
     let added = ctx.git.run(git::GitCall::new(["add", "-A"])).unwrap();
     assert_eq!(added.code, 0, "{}", added.stderr_text());
-    let committed = ctx.git.run(git::author_config(
-        git::GitCall::new(["commit", "-m", "note"]),
-        "Nguyễn Văn A",
-    ))
-    .unwrap();
+    let committed = ctx
+        .git
+        .run(git::author_config(
+            git::GitCall::new(["commit", "-m", "note"]),
+            "Nguyễn Văn A",
+        ))
+        .unwrap();
     assert_eq!(committed.code, 0, "{}", committed.stderr_text());
 }
 
@@ -109,20 +129,41 @@ fn first_copy_then_attach_hides_gitonlan() {
     project::bind(&ctx, &project).unwrap();
     assert!(project::add_share(&ctx, &share.to_string_lossy()));
 
-    let report = first_commit::create_first(&ctx, &["bin/".into(), "obj/".into()], &|_| {}, &|_, _| LockAction::Skip).unwrap();
+    let report =
+        first_commit::create_first(&ctx, &["bin/".into(), "obj/".into()], &|_| {}, &|_, _| {
+            LockAction::Skip
+        })
+        .unwrap();
     assert!(project.join(".git").is_dir());
-    assert!(report.outcomes.iter().any(|(_, outcome)| matches!(outcome, ShareOutcome::Pushed)));
+    assert!(
+        report
+            .outcomes
+            .iter()
+            .any(|(_, outcome)| matches!(outcome, ShareOutcome::Pushed))
+    );
     assert!(working_files::list(&ctx).unwrap().is_empty());
-    let listed = ctx.git.run(git::GitCall::new(["ls-files"])).unwrap().stdout_text();
+    let listed = ctx
+        .git
+        .run(git::GitCall::new(["ls-files"]))
+        .unwrap()
+        .stdout_text();
     assert!(!listed.contains(".gitonlan"), "{listed}");
-    let status = ctx.git.run(git::GitCall::new(["status", "--porcelain"])).unwrap().stdout_text();
+    let status = ctx
+        .git
+        .run(git::GitCall::new(["status", "--porcelain"]))
+        .unwrap()
+        .stdout_text();
     assert!(!status.contains(".gitonlan"), "{status}");
 
     let (root2, ctx2) = temp_app("attach", &git);
     let project2 = root2.join("project");
     fs::create_dir_all(project2.join("src")).unwrap();
     fs::create_dir_all(project2.join("bin")).unwrap();
-    fs::write(project2.join("src").join("App.cs"), "class App { int x; }\r\n").unwrap();
+    fs::write(
+        project2.join("src").join("App.cs"),
+        "class App { int x; }\r\n",
+    )
+    .unwrap();
     fs::write(project2.join("src").join("Local.cs"), "class Local {}\r\n").unwrap();
     fs::write(project2.join("bin").join("noise.exe"), "nope").unwrap();
     fs::write(project2.join(".gitignore"), "old\r\n").unwrap();
@@ -131,7 +172,10 @@ fn first_copy_then_attach_hides_gitonlan() {
 
     let mut session = attach::prepare(&ctx2, &share.to_string_lossy()).unwrap();
     let paths: Vec<_> = session.files.iter().map(|file| file.path.clone()).collect();
-    assert!(paths.iter().any(|path| path.ends_with("Local.cs")), "{paths:?}");
+    assert!(
+        paths.iter().any(|path| path.ends_with("Local.cs")),
+        "{paths:?}"
+    );
     assert!(!paths.iter().any(|path| path.contains("bin/")), "{paths:?}");
     assert!(paths.iter().any(|path| path.ends_with("App.cs")));
     assert!(!paths.iter().any(|path| path == ".gitignore"));
@@ -155,7 +199,10 @@ fn config_round_trip_and_five_open_results() {
     let (root, ctx) = temp_app("open", &git);
     let plain = root.join("plain");
     fs::create_dir_all(&plain).unwrap();
-    assert_eq!(project::classify(&ctx.git, &plain).unwrap(), FolderKind::NoGit);
+    assert_eq!(
+        project::classify(&ctx.git, &plain).unwrap(),
+        FolderKind::NoGit
+    );
     project::bind(&ctx, &plain).unwrap();
     project::add_share(&ctx, r"\\MAY\dev\app.git");
     project::set_local_only(&ctx, "App.config", true);
@@ -164,10 +211,18 @@ fn config_round_trip_and_five_open_results() {
     assert_eq!(loaded.local_only, vec!["App.config"]);
     let hidden = unsafe {
         let wide = crate::util::wide_path(&plain.join(".gitonlan"));
-        windows::Win32::Storage::FileSystem::GetFileAttributesW(windows::core::PCWSTR(wide.as_ptr()))
+        windows::Win32::Storage::FileSystem::GetFileAttributesW(windows::core::PCWSTR(
+            wide.as_ptr(),
+        ))
     };
-    assert_ne!(hidden, windows::Win32::Storage::FileSystem::INVALID_FILE_ATTRIBUTES);
-    assert_ne!(hidden & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_HIDDEN.0, 0);
+    assert_ne!(
+        hidden,
+        windows::Win32::Storage::FileSystem::INVALID_FILE_ATTRIBUTES
+    );
+    assert_ne!(
+        hidden & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_HIDDEN.0,
+        0
+    );
 
     let parent = root.join("parent");
     fs::create_dir_all(parent.join("child")).unwrap();
@@ -180,16 +235,41 @@ fn config_round_trip_and_five_open_results() {
     let linked = root.join("linked");
     fs::create_dir_all(&linked).unwrap();
     fs::write(linked.join(".git"), "gitdir: C:/nowhere\n").unwrap();
-    assert_eq!(project::classify(&ctx.git, &linked).unwrap(), FolderKind::GitFile);
+    assert_eq!(
+        project::classify(&ctx.git, &linked).unwrap(),
+        FolderKind::GitFile
+    );
 
     let fresh = root.join("fresh");
     fs::create_dir_all(&fresh).unwrap();
     assert!(raw(&ctx, &fresh, &["init", "-b", "main"]).status.success());
-    assert_eq!(project::classify(&ctx.git, &fresh).unwrap(), FolderKind::NoCommit);
+    assert_eq!(
+        project::classify(&ctx.git, &fresh).unwrap(),
+        FolderKind::NoCommit
+    );
     fs::write(fresh.join("a.txt"), "a\n").unwrap();
     assert!(raw(&ctx, &fresh, &["add", "a.txt"]).status.success());
-    assert!(raw(&ctx, &fresh, &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "a"]).status.success());
-    assert_eq!(project::classify(&ctx.git, &fresh).unwrap(), FolderKind::HasCommit);
+    assert!(
+        raw(
+            &ctx,
+            &fresh,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "a"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(
+        project::classify(&ctx.git, &fresh).unwrap(),
+        FolderKind::HasCommit
+    );
     let _ = crate::util::remove_dir_force(&root);
 }
 
@@ -199,10 +279,30 @@ fn master_pushes_to_share_main_without_rename() {
     let (root, ctx) = temp_app("master", &git);
     let project = root.join("project");
     fs::create_dir_all(&project).unwrap();
-    assert!(raw(&ctx, &project, &["init", "-b", "master"]).status.success());
+    assert!(
+        raw(&ctx, &project, &["init", "-b", "master"])
+            .status
+            .success()
+    );
     fs::write(project.join("a.txt"), "a\n").unwrap();
     assert!(raw(&ctx, &project, &["add", "a.txt"]).status.success());
-    assert!(raw(&ctx, &project, &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "a"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "a"
+            ]
+        )
+        .status
+        .success()
+    );
     project::bind(&ctx, &project).unwrap();
     let info = git::repo_info(&ctx.git);
     assert!(info.missing_main);
@@ -214,8 +314,32 @@ fn master_pushes_to_share_main_without_rename() {
     assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
     fs::write(donor.join("remote.txt"), "remote\n").unwrap();
     assert!(raw(&ctx, &donor, &["add", "remote.txt"]).status.success());
-    assert!(raw(&ctx, &donor, &["-c", "user.name=B", "-c", "user.email=b@b.c", "commit", "-m", "remote"]).status.success());
-    assert!(raw(&ctx, &donor, &["push", &share.to_string_lossy(), "main:refs/heads/main"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &[
+                "-c",
+                "user.name=B",
+                "-c",
+                "user.email=b@b.c",
+                "commit",
+                "-m",
+                "remote"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
     project::add_share(&ctx, &share.to_string_lossy());
     let row = watched(&ctx);
     assert_eq!(row.relation, Some(Relation::Unrelated));
@@ -224,11 +348,16 @@ fn master_pushes_to_share_main_without_rename() {
     assert!(matches!(report.items[0].1, ShareOutcome::Unrelated));
     assert_eq!(git::repo_info(&ctx.git).branch, "master");
     let empty = root.join("empty.git");
-    let seeded = first_commit::seed_empty(&ctx, &empty.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
+    let seeded =
+        first_commit::seed_empty(&ctx, &empty.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
     assert!(matches!(seeded, ShareOutcome::Pushed));
     let local = git::rev_parse(&ctx.git, "HEAD").unwrap();
     let remote = raw(&ctx, &empty, &["rev-parse", "refs/heads/main"]);
-    assert!(remote.status.success(), "{}", String::from_utf8_lossy(&remote.stderr));
+    assert!(
+        remote.status.success(),
+        "{}",
+        String::from_utf8_lossy(&remote.stderr)
+    );
     assert_eq!(String::from_utf8_lossy(&remote.stdout).trim(), local);
     assert_eq!(git::repo_info(&ctx.git).branch, "master");
     let _ = crate::util::remove_dir_force(&root);
@@ -248,17 +377,21 @@ fn empty_share_is_not_created_by_push() {
     let row = watched(&ctx);
     assert_eq!(row.relation, Some(Relation::Empty));
     assert!(matches!(
-        push::push_one(&ctx, &share.to_string_lossy(), "main", None, &|_, _| LockAction::Skip),
+        push::push_one(&ctx, &share.to_string_lossy(), "main", None, &|_, _| {
+            LockAction::Skip
+        }),
         ShareOutcome::Empty
     ));
     assert!(!share.exists());
-    let outcome = first_commit::seed_empty(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
+    let outcome =
+        first_commit::seed_empty(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
     assert!(matches!(outcome, ShareOutcome::Pushed));
     assert!(share.join("HEAD").is_file());
     let occupied = root.join("occupied");
     fs::create_dir_all(&occupied).unwrap();
     fs::write(occupied.join("note.txt"), "nope").unwrap();
-    let err = first_commit::seed_empty(&ctx, &occupied.to_string_lossy(), &|_, _| LockAction::Skip).unwrap_err();
+    let err = first_commit::seed_empty(&ctx, &occupied.to_string_lossy(), &|_, _| LockAction::Skip)
+        .unwrap_err();
     assert!(matches!(err, AppError::ShareOccupied(_)));
     assert!(occupied.join("note.txt").is_file());
     let _ = crate::util::remove_dir_force(&root);
@@ -277,8 +410,32 @@ fn unrelated_attach_keeps_backup_until_cancel() {
     assert!(raw(&ctx, &other, &["init", "-b", "main"]).status.success());
     fs::write(other.join("remote.txt"), "remote\n").unwrap();
     assert!(raw(&ctx, &other, &["add", "remote.txt"]).status.success());
-    assert!(raw(&ctx, &other, &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "remote"]).status.success());
-    assert!(raw(&ctx, &other, &["push", &share.to_string_lossy(), "main:refs/heads/main"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &other,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "remote"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &other,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
     project::bind(&ctx, &project).unwrap();
     project::ensure_repo(&ctx).unwrap();
     commit_file(&ctx, Path::new("local.txt"), "local\n");
@@ -288,7 +445,11 @@ fn unrelated_attach_keeps_backup_until_cancel() {
     assert!(backup.starts_with("truoc-ghep-"));
     attach::cancel(&ctx, &session);
     assert_eq!(git::rev_parse(&ctx.git, "main").unwrap(), before);
-    let names = ctx.git.run(git::GitCall::new(["branch", "--list", &backup])).unwrap().stdout_text();
+    let names = ctx
+        .git
+        .run(git::GitCall::new(["branch", "--list", &backup]))
+        .unwrap()
+        .stdout_text();
     assert!(names.trim().is_empty(), "{names}");
     let _ = crate::util::remove_dir_force(&root);
 }
@@ -308,18 +469,63 @@ fn user_stash_and_remote_survive_pull() {
     fs::write(project.join(".gitattributes"), "* text=auto eol=crlf\r\n").unwrap();
     commit_file(&ctx, Path::new("a.txt"), "base\n");
     commit_file(&ctx, Path::new("b.txt"), "b\n");
-    assert!(raw(&ctx, &project, &["push", &share.to_string_lossy(), "main:refs/heads/main"]).status.success());
-    assert!(raw(&ctx, &side, &["clone", &share.to_string_lossy(), "."]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(&ctx, &side, &["clone", &share.to_string_lossy(), "."])
+            .status
+            .success()
+    );
     fs::write(side.join("a.txt"), "share\n").unwrap();
     assert!(raw(&ctx, &side, &["add", "a.txt"]).status.success());
-    assert!(raw(&ctx, &side, &["-c", "user.name=B", "-c", "user.email=b@b.c", "commit", "-m", "share"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &side,
+            &[
+                "-c",
+                "user.name=B",
+                "-c",
+                "user.email=b@b.c",
+                "commit",
+                "-m",
+                "share"
+            ]
+        )
+        .status
+        .success()
+    );
     let pushed = raw(&ctx, &side, &["push", "origin", "main"]);
-    assert!(pushed.status.success(), "{}", String::from_utf8_lossy(&pushed.stderr));
+    assert!(
+        pushed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pushed.stderr)
+    );
     fs::write(project.join("b.txt"), "dirty-b\n").unwrap();
-    let stashed = ctx.git.run(git::GitCall::new(["stash", "push", "-m", "user", "--", "b.txt"])).unwrap();
+    let stashed = ctx
+        .git
+        .run(git::GitCall::new([
+            "stash", "push", "-m", "user", "--", "b.txt",
+        ]))
+        .unwrap();
     assert_eq!(stashed.code, 0, "{}", stashed.stderr_text());
-    let user_oid = ctx.git.run(git::GitCall::new(["rev-parse", "refs/stash"]).worktree(false)).unwrap().stdout_trimmed();
-    fs::write(project.join(".git").join("config"), "[remote \"origin\"]\n\turl = keep\n").unwrap();
+    let user_oid = ctx
+        .git
+        .run(git::GitCall::new(["rev-parse", "refs/stash"]).worktree(false))
+        .unwrap()
+        .stdout_trimmed();
+    fs::write(
+        project.join(".git").join("config"),
+        "[remote \"origin\"]\n\turl = keep\n",
+    )
+    .unwrap();
     let before_config = fs::read_to_string(project.join(".git").join("config")).unwrap();
     fs::write(project.join("a.txt"), "dirty-a\n").unwrap();
     project::add_share(&ctx, &share.to_string_lossy());
@@ -327,15 +533,29 @@ fn user_stash_and_remote_survive_pull() {
     let outcome = crate::services::pull::apply(
         &ctx,
         &preview,
-        &|_, files| Some(files.iter().map(|file| (file.path.clone(), Side::Theirs)).collect()),
+        &|_, files| {
+            Some(
+                files
+                    .iter()
+                    .map(|file| (file.path.clone(), Side::Theirs))
+                    .collect(),
+            )
+        },
         &|_, _| LockAction::Skip,
     )
     .unwrap();
     assert!(!outcome.paused);
-    let list = ctx.git.run(git::GitCall::new(["stash", "list", "--format=%H %s"]).worktree(false)).unwrap().stdout_text();
+    let list = ctx
+        .git
+        .run(git::GitCall::new(["stash", "list", "--format=%H %s"]).worktree(false))
+        .unwrap()
+        .stdout_text();
     assert!(list.contains(&user_oid), "{list}");
     assert!(list.contains("user"), "{list}");
-    assert_eq!(fs::read_to_string(project.join(".git").join("config")).unwrap(), before_config);
+    assert_eq!(
+        fs::read_to_string(project.join(".git").join("config")).unwrap(),
+        before_config
+    );
     let _ = crate::util::remove_dir_force(&root);
 }
 
@@ -352,16 +572,46 @@ fn cancel_and_failed_first_commit_keep_existing_git() {
     assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
     fs::write(donor.join("a.txt"), "a\n").unwrap();
     assert!(raw(&ctx, &donor, &["add", "a.txt"]).status.success());
-    assert!(raw(&ctx, &donor, &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "a"]).status.success());
-    assert!(raw(&ctx, &donor, &["push", &share.to_string_lossy(), "main:refs/heads/main"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "a"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
 
-    assert!(raw(&ctx, &project, &["init", "-b", "main"]).status.success());
+    assert!(
+        raw(&ctx, &project, &["init", "-b", "main"])
+            .status
+            .success()
+    );
     project::bind(&ctx, &project).unwrap();
     project::add_share(&ctx, &share.to_string_lossy());
-    let err = match first_commit::create_first(&ctx, &["bin/".into()], &|_| {}, &|_, _| LockAction::Skip) {
-        Err(err) => err,
-        Ok(_) => panic!("expected history"),
-    };
+    let err =
+        match first_commit::create_first(&ctx, &["bin/".into()], &|_| {}, &|_, _| LockAction::Skip)
+        {
+            Err(err) => err,
+            Ok(_) => panic!("expected history"),
+        };
     assert!(matches!(err, AppError::ShareHasHistory(_)));
     assert!(project.join(".git").join("HEAD").is_file());
 
@@ -369,7 +619,14 @@ fn cancel_and_failed_first_commit_keep_existing_git() {
     let session = attach::prepare(&ctx, &share.to_string_lossy()).unwrap();
     attach::cancel(&ctx, &session);
     assert!(project.join(".git").is_dir());
-    let head = ctx.git.run(git::GitCall::new(["rev-parse", "--verify", "HEAD"]).worktree(false).ok_codes(&[0, 1])).unwrap();
+    let head = ctx
+        .git
+        .run(
+            git::GitCall::new(["rev-parse", "--verify", "HEAD"])
+                .worktree(false)
+                .ok_codes(&[0, 1]),
+        )
+        .unwrap();
     assert_ne!(head.code, 0);
     let _ = crate::util::remove_dir_force(&root);
 }
@@ -414,9 +671,15 @@ fn root_commit_history_lists_real_files() {
     assert!(paths.contains(&"fềđuaw.gf"), "{paths:?}");
     assert!(paths.contains(&"test1.dd"), "{paths:?}");
     assert!(paths.contains(&".gitignore"), "{paths:?}");
-    assert!(files.iter().all(|file| file.status == FileStatus::Added), "{files:?}");
+    assert!(
+        files.iter().all(|file| file.status == FileStatus::Added),
+        "{files:?}"
+    );
     let diff = history::diff(&ctx, &rows[0].oid, "test1.dd", FileStatus::Added).unwrap();
-    assert!(diff.lines.iter().any(|line| line.text.contains("one")), "{diff:?}");
+    assert!(
+        diff.lines.iter().any(|line| line.text.contains("one")),
+        "{diff:?}"
+    );
     let _ = crate::util::remove_dir_force(&root);
 }
 

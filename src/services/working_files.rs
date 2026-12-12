@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, classify};
 use crate::model::{DiffKind, DiffLine, DiffText, FileStatus, WorkFile};
 use crate::services::project::is_local_only;
 use crate::util::{self, project_join};
@@ -22,10 +22,15 @@ pub fn list(ctx: &Ctx) -> Result<Vec<WorkFile>, AppError> {
 
 pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     git::require_writable(&ctx.git)?;
-    let project = ctx.project_path().ok_or(AppError::Message("project".into()))?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
     let rel = util::rel_slash(path);
     let entries = git::status_entries(&ctx.git)?;
-    let Some(entry) = entries.iter().find(|entry| util::same_rel(&entry.path, &rel)) else {
+    let Some(entry) = entries
+        .iter()
+        .find(|entry| util::same_rel(&entry.path, &rel))
+    else {
         return Ok(());
     };
     let src = project_join(&project, &rel);
@@ -77,7 +82,10 @@ pub fn diff_work(ctx: &Ctx, path: &str, status: FileStatus) -> Result<DiffText, 
             }
         }
     }
-    load_diff(ctx, vec!["diff".into(), "-U3".into(), "HEAD".into(), "--".into(), rel])
+    load_diff(
+        ctx,
+        vec!["diff".into(), "-U3".into(), "HEAD".into(), "--".into(), rel],
+    )
 }
 
 pub fn load_diff(ctx: &Ctx, args: Vec<String>) -> Result<DiffText, AppError> {
@@ -99,12 +107,22 @@ pub fn load_diff(ctx: &Ctx, args: Vec<String>) -> Result<DiffText, AppError> {
 }
 
 fn binary_diff() -> DiffText {
-    DiffText { binary: true, text: String::new(), hidden_lines: 0, lines: Vec::new() }
+    DiffText {
+        binary: true,
+        text: String::new(),
+        hidden_lines: 0,
+        lines: Vec::new(),
+    }
 }
 
 fn text_diff(lines: Vec<DiffLine>) -> DiffText {
     let (text, lines, hidden) = util::finish_diff(lines);
-    DiffText { binary: false, text, hidden_lines: hidden, lines }
+    DiffText {
+        binary: false,
+        text,
+        hidden_lines: hidden,
+        lines,
+    }
 }
 
 pub fn tracked_dirty(ctx: &Ctx) -> Result<Vec<String>, AppError> {

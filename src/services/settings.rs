@@ -93,7 +93,8 @@ pub fn load(paths: &AppPaths) -> Settings {
 }
 
 pub fn save(paths: &AppPaths, settings: &Settings) -> Result<(), AppError> {
-    let bytes = serde_json::to_vec_pretty(settings).map_err(|err| AppError::Message(err.to_string()))?;
+    let bytes =
+        serde_json::to_vec_pretty(settings).map_err(|err| AppError::Message(err.to_string()))?;
     let tmp = paths.data.join("settings.json.tmp");
     util::atomic_write(&paths.settings, &tmp, &bytes).map_err(|_| AppError::DataNotWritable)
 }
@@ -108,7 +109,8 @@ pub fn remember_project(ctx: &Ctx, path: &Path) {
     let text = path.to_string_lossy().to_string();
     ctx.update_settings(|slot| {
         slot.project_path = text.clone();
-        slot.recent_projects.retain(|item| !same_folder(item, &text));
+        slot.recent_projects
+            .retain(|item| !same_folder(item, &text));
         slot.recent_projects.insert(0, text);
         slot.recent_projects.truncate(10);
     });
@@ -155,5 +157,8 @@ fn same_folder(left: &str, right: &str) -> bool {
 }
 
 fn folder_key(value: &str) -> String {
-    value.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+    value
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
 }

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, classify, GitCall, LogMode, StatusEntry};
+use crate::git::{self, GitCall, LogMode, StatusEntry, classify};
 use crate::model::{AttachGroup, FileStatus};
 use crate::services::project;
 use crate::services::push::fetch_share;
@@ -33,7 +33,9 @@ pub struct AttachSession {
 }
 
 pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
-    let project = ctx.project_path().ok_or(AppError::Message("project".into()))?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
     let info = git::repo_info(&ctx.git);
     if info.has_commit {
         git::require_writable(&ctx.git)?;
@@ -47,7 +49,9 @@ pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
     project::ensure_repo(ctx)?;
     let backup = if git::repo_info(&ctx.git).has_commit {
         let name = format!("truoc-ghep-{}", util::stamp_now());
-        let output = ctx.git.run(GitCall::new(["branch", &name, git::LOCAL]).log(LogMode::Always))?;
+        let output = ctx
+            .git
+            .run(GitCall::new(["branch", &name, git::LOCAL]).log(LogMode::Always))?;
         if output.code != 0 {
             return Err(classify("", &output));
         }
@@ -100,7 +104,9 @@ pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
 }
 
 pub fn apply(ctx: &Ctx, session: &AttachSession) -> Result<(), AppError> {
-    let project = ctx.project_path().ok_or(AppError::Message("project".into()))?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
     let reference = share_ref(&session.share);
     for file in &session.files {
         match (file.group, file.take_share) {
@@ -144,11 +150,18 @@ fn classify_entry(entry: StatusEntry) -> Option<AttachFile> {
     } else {
         return None;
     };
-    Some(AttachFile { path, group, status, take_share })
+    Some(AttachFile {
+        path,
+        group,
+        status,
+        take_share,
+    })
 }
 
 fn point_branch(ctx: &Ctx, reference: &str) -> Result<(), AppError> {
-    let first = ctx.git.run(GitCall::new(["reset", "--mixed", reference]).log(LogMode::Always))?;
+    let first = ctx
+        .git
+        .run(GitCall::new(["reset", "--mixed", reference]).log(LogMode::Always))?;
     if first.code == 0 {
         return Ok(());
     }
@@ -164,7 +177,9 @@ fn point_branch(ctx: &Ctx, reference: &str) -> Result<(), AppError> {
     if update.code != 0 {
         return Err(classify("", &update));
     }
-    let second = ctx.git.run(GitCall::new(["reset", "--mixed", reference]).log(LogMode::Always))?;
+    let second = ctx
+        .git
+        .run(GitCall::new(["reset", "--mixed", reference]).log(LogMode::Always))?;
     if second.code != 0 {
         return Err(classify("", &second));
     }
@@ -193,7 +208,11 @@ fn install_meta(ctx: &Ctx, project: &Path, reference: &str) -> Result<Vec<SavedM
             if let Some(aside) = &aside {
                 let _ = util::move_tree_file(aside, &path);
             }
-            saved.push(SavedMeta { name: name.into(), aside: None, created: false });
+            saved.push(SavedMeta {
+                name: name.into(),
+                aside: None,
+                created: false,
+            });
             continue;
         }
         saved.push(SavedMeta {
@@ -220,8 +239,12 @@ fn rollback(ctx: &Ctx, project: &Path, saved: &[SavedMeta], backup: Option<&str>
 
 fn cancel_git(ctx: &Ctx, backup: Option<&str>) {
     if let Some(branch) = backup {
-        let _ = ctx.git.run(GitCall::new(["reset", "--mixed", branch]).log(LogMode::Always));
-        let _ = ctx.git.run(GitCall::new(["branch", "-D", branch]).log(LogMode::Always));
+        let _ = ctx
+            .git
+            .run(GitCall::new(["reset", "--mixed", branch]).log(LogMode::Always));
+        let _ = ctx
+            .git
+            .run(GitCall::new(["branch", "-D", branch]).log(LogMode::Always));
         return;
     }
     let _ = ctx.git.run(
@@ -230,11 +253,15 @@ fn cancel_git(ctx: &Ctx, backup: Option<&str>) {
             .log(LogMode::Always)
             .ok_codes(&[0, 1]),
     );
-    let _ = ctx.git.run(GitCall::new(["read-tree", "--empty"]).log(LogMode::Always));
+    let _ = ctx
+        .git
+        .run(GitCall::new(["read-tree", "--empty"]).log(LogMode::Always));
 }
 
 fn drop_backup(ctx: &Ctx, backup: Option<&str>) {
     if let Some(branch) = backup {
-        let _ = ctx.git.run(GitCall::new(["branch", "-D", branch]).log(LogMode::Always));
+        let _ = ctx
+            .git
+            .run(GitCall::new(["branch", "-D", branch]).log(LogMode::Always));
     }
 }

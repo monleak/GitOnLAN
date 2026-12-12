@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, classify};
 use crate::model::{LockAction, LockInfo, ShareOutcome};
 use crate::services::share_lock::{self, ShareLock};
 use crate::services::share_probe::can_reach;
@@ -10,7 +10,10 @@ pub struct PushReport {
     pub items: Vec<(String, ShareOutcome)>,
 }
 
-pub fn push_all(ctx: &Ctx, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -> Result<PushReport, AppError> {
+pub fn push_all(
+    ctx: &Ctx,
+    choice: &dyn Fn(&str, &LockInfo) -> LockAction,
+) -> Result<PushReport, AppError> {
     git::require_writable(&ctx.git)?;
     if !git::on_branch(&ctx.git) {
         return Err(AppError::NotOnMain);
@@ -21,7 +24,10 @@ pub fn push_all(ctx: &Ctx, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -> Re
     }
     let mut items = Vec::new();
     for share in shares {
-        items.push((share.clone(), push_one(ctx, &share, git::LOCAL, None, choice)));
+        items.push((
+            share.clone(),
+            push_one(ctx, &share, git::LOCAL, None, choice),
+        ));
     }
     Ok(PushReport { items })
 }

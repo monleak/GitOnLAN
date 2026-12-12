@@ -1,6 +1,6 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
-use crate::git::{self, author_config, classify, GitCall, LogMode};
+use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::l10n::Strings;
 use crate::model::{ConflictKind, Side};
 use crate::services::conflict::{self, ConflictFile};
@@ -41,13 +41,17 @@ pub fn create_and_switch(ctx: &Ctx, name: &str) -> Result<(), AppError> {
     if name.is_empty() {
         return Err(AppError::Message("empty".into()));
     }
-    let output = ctx.git.run(GitCall::new(["switch", "-c", name]).log(LogMode::Always))?;
+    let output = ctx
+        .git
+        .run(GitCall::new(["switch", "-c", name]).log(LogMode::Always))?;
     map_switch(output)
 }
 
 pub fn switch_to(ctx: &Ctx, name: &str) -> Result<(), AppError> {
     git::require_writable(&ctx.git)?;
-    let output = ctx.git.run(GitCall::new(["switch", name]).log(LogMode::Always))?;
+    let output = ctx
+        .git
+        .run(GitCall::new(["switch", name]).log(LogMode::Always))?;
     map_switch(output)
 }
 
@@ -62,14 +66,12 @@ pub fn merge_into_current(
         return Err(AppError::NoAuthor);
     }
     let message = Strings::load(ctx.language()).fmt("msg.merge_branch", &[name]);
-    let output = ctx.git.run(
-        author_config(
-            GitCall::new(["merge", "-m", &message, name])
-                .log(LogMode::Always)
-                .ok_codes(&[0, 1]),
-            &author,
-        ),
-    )?;
+    let output = ctx.git.run(author_config(
+        GitCall::new(["merge", "-m", &message, name])
+            .log(LogMode::Always)
+            .ok_codes(&[0, 1]),
+        &author,
+    ))?;
     if output.code != 0 && !ctx.git.marker_exists("MERGE_HEAD") {
         return Err(classify("", &output));
     }

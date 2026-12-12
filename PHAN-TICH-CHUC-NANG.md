@@ -129,7 +129,7 @@ Máy đó lấy và gửi qua đúng ổ nó kết nối được. Lấy về ph
 
 Chọn một thư mục đã có `.git` và đã có commit thì app dùng luôn lịch sử đó. App không tạo lịch sử thứ hai và không qua bước tạo bản gốc. Commit cũ, nhánh cũ, và thay đổi chưa gửi giữ nguyên. Commit tạo bằng Visual Studio hay công cụ Git khác hiện trong lịch sử của app và đi lên ổ chung như mọi commit.
 
-Danh sách ổ đọc từ `.gitonlan`. Thư mục chưa từng mở bằng app thì danh sách trống. Người dùng khai ổ, rồi làm theo tình trạng của từng ổ:
+Danh sách ổ đọc từ `.gitonlan`. Thư mục chưa từng mở bằng app thì danh sách trống. Người dùng khai ổ bằng hộp chọn thư mục của Windows, mở mặc định ở mục Mạng để trỏ thư mục máy khác đang chia sẻ, hoặc bằng đường dẫn UNC. Chọn thư mục là đủ, không chọn file `.git`. Đường dẫn kết thúc bằng `\.git` thì app lưu thư mục chứa nó. Thư mục bare tên `ten.git` vẫn là một thư mục và được giữ nguyên. Rồi làm theo tình trạng của từng ổ:
 
 - **Ổ trống.** Người dùng bấm tạo trên ổ đó, app tạo repo bare rồi đẩy `main` của máy này lên. Lịch sử có sẵn trên máy thành bản gốc của ổ.
 - **Ổ có lịch sử chung gốc với máy này.** Lấy về và đẩy như bước 3.
@@ -309,7 +309,7 @@ Một form WinForms gồm `X.cs`, `X.Designer.cs`, và `X.resx`. Các file đang
 
 Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, bỏ chọn được trước commit đầu. Các mục còn chọn được ghi thành `.gitignore` trong thư mục chương trình.
 
-- `bin/`, `obj/`
+- `bin/`, `obj/`, `Exe/`
 - `.vs/`
 - `*.user`, `*.suo`
 - `TestResults/`

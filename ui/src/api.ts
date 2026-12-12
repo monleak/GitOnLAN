@@ -202,6 +202,7 @@ export const setWindow = (bounds: { x: number; y: number; width: number; height:
   invoke<void>("set_window", { bounds });
 export const dismissPrompt = () => invoke<void>("dismiss_prompt");
 export const pickFolder = () => invoke<string>("pick_folder");
+export const pickShare = (title: string) => invoke<string>("pick_share", { title });
 export const openProject = (path: string) => invoke<OpenResult>("open_project", { path });
 export const renameMain = () => invoke<void>("rename_main");
 export const workDiff = (path: string, status: string) => invoke<DiffView>("work_diff", { path, status });

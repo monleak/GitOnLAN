@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::io::Read;
-use std::path::{Path, PathBuf};
 use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -126,7 +126,10 @@ impl GitRunner {
     }
 
     pub fn project(&self) -> Option<PathBuf> {
-        self.project.lock().unwrap_or_else(|err| err.into_inner()).clone()
+        self.project
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone()
     }
 
     pub fn git_dir(&self) -> Option<PathBuf> {
@@ -178,7 +181,11 @@ impl GitRunner {
             return Err(AppError::GitMissing);
         }
         let _guard = self.lock.lock().unwrap_or_else(|err| err.into_inner());
-        let project = self.project.lock().unwrap_or_else(|err| err.into_inner()).clone();
+        let project = self
+            .project
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .clone();
         if cwd.is_none() && (call.repo || call.work_tree) {
             let Some(project) = project.as_ref() else {
                 return Err(AppError::Message("work-tree".into()));
@@ -239,7 +246,10 @@ impl GitRunner {
         if call.literal {
             push_arg(&mut cmd, &mut recorded, "--literal-pathspecs");
         }
-        for (key, value) in fixed_config().into_iter().chain(call.config.iter().cloned()) {
+        for (key, value) in fixed_config()
+            .into_iter()
+            .chain(call.config.iter().cloned())
+        {
             push_arg(&mut cmd, &mut recorded, "-c");
             push_arg(&mut cmd, &mut recorded, format!("{key}={value}"));
         }
@@ -248,16 +258,27 @@ impl GitRunner {
             recorded.push(arg.to_string_lossy().into_owned());
         }
 
-        let mut child = cmd.spawn().map_err(|err| AppError::Message(err.to_string()))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|err| AppError::Message(err.to_string()))?;
         let mut stdout_pipe = child.stdout.take();
         let mut stderr_pipe = child.stderr.take();
         let stdout_thread = std::thread::spawn(move || read_all(stdout_pipe.as_mut()));
         let stderr_thread = std::thread::spawn(move || read_all(stderr_pipe.as_mut()));
-        let status = child.wait().map_err(|err| AppError::Message(err.to_string()))?;
+        let status = child
+            .wait()
+            .map_err(|err| AppError::Message(err.to_string()))?;
         let stdout = stdout_thread.join().unwrap_or_default();
         let stderr = stderr_thread.join().unwrap_or_default();
         let code = status.code().unwrap_or(-1);
-        Ok((GitOutput { code, stdout, stderr }, recorded))
+        Ok((
+            GitOutput {
+                code,
+                stdout,
+                stderr,
+            },
+            recorded,
+        ))
     }
 
     fn apply_env(&self, cmd: &mut Command) {
@@ -306,7 +327,11 @@ impl GitRunner {
         let command = args.join(" ");
         let mut line = format!("{}\t{}\t{}", call.label, command, output.code);
         if !ok {
-            if let Some(err) = output.stderr_text().lines().find(|line| !line.trim().is_empty()) {
+            if let Some(err) = output
+                .stderr_text()
+                .lines()
+                .find(|line| !line.trim().is_empty())
+            {
                 line.push('\t');
                 line.push_str(err.trim());
             }

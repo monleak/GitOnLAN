@@ -9,16 +9,17 @@ pub fn open(app: &tauri::App, session: &Session) -> Result<(), AppError> {
     let settings = session.ctx.read_settings().window;
     let width = (settings.width.max(880)) as f64;
     let height = (settings.height.max(460)) as f64;
-    let mut builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
-        .title(title(session))
-        .inner_size(width, height)
-        .min_inner_size(880.0, 460.0)
-        .decorations(false)
-        .resizable(true)
-        .shadow(true)
-        .visible(true)
-        .background_color(tauri::window::Color(0xfc, 0xfd, 0xfc, 255))
-        .data_directory(dir);
+    let mut builder =
+        tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+            .title(title(session))
+            .inner_size(width, height)
+            .min_inner_size(880.0, 460.0)
+            .decorations(false)
+            .resizable(true)
+            .shadow(true)
+            .visible(true)
+            .background_color(tauri::window::Color(0xfc, 0xfd, 0xfc, 255))
+            .data_directory(dir);
     if settings.maximized {
         builder = builder.maximized(true);
     } else if settings.x != i32::MIN && settings.y != i32::MIN {
@@ -26,7 +27,9 @@ pub fn open(app: &tauri::App, session: &Session) -> Result<(), AppError> {
     } else {
         builder = builder.center();
     }
-    let window = builder.build().map_err(|err| AppError::Message(err.to_string()))?;
+    let window = builder
+        .build()
+        .map_err(|err| AppError::Message(err.to_string()))?;
     let saved = session.clone();
     let watch = window.clone();
     window.on_window_event(move |event| {
@@ -45,23 +48,30 @@ pub fn open(app: &tauri::App, session: &Session) -> Result<(), AppError> {
 
 /// Cửa sổ thẻ nổi, owned bởi cửa sổ chính, nên thẻ có thể nằm ngoài khung app.
 /// WebView2 khoá `data\webview` cho environment của cửa sổ chính, nên thẻ dùng thư mục riêng trong `data\`.
-fn open_menu(app: &tauri::App, owner: &tauri::WebviewWindow, dir: &std::path::Path) -> Result<(), AppError> {
+fn open_menu(
+    app: &tauri::App,
+    owner: &tauri::WebviewWindow,
+    dir: &std::path::Path,
+) -> Result<(), AppError> {
     std::fs::create_dir_all(dir)?;
-    let built = tauri::WebviewWindowBuilder::new(app, "menu", tauri::WebviewUrl::App("index.html".into()))
-        .title("GitOnLAN")
-        .inner_size(16.0, 16.0)
-        .decorations(false)
-        .resizable(false)
-        .shadow(false)
-        .transparent(true)
-        .skip_taskbar(true)
-        .visible(false)
-        .focused(false)
-        .background_color(tauri::window::Color(0, 0, 0, 0))
-        .data_directory(dir.to_path_buf())
-        .owner(owner)
+    let built =
+        tauri::WebviewWindowBuilder::new(app, "menu", tauri::WebviewUrl::App("index.html".into()))
+            .title("GitOnLAN")
+            .inner_size(16.0, 16.0)
+            .decorations(false)
+            .resizable(false)
+            .shadow(false)
+            .transparent(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .focused(false)
+            .background_color(tauri::window::Color(0, 0, 0, 0))
+            .data_directory(dir.to_path_buf())
+            .owner(owner)
+            .map_err(|err| AppError::Message(err.to_string()))?;
+    let menu = built
+        .build()
         .map_err(|err| AppError::Message(err.to_string()))?;
-    let menu = built.build().map_err(|err| AppError::Message(err.to_string()))?;
     let hide = menu.clone();
     menu.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -73,7 +83,11 @@ fn open_menu(app: &tauri::App, owner: &tauri::WebviewWindow, dir: &std::path::Pa
 }
 
 fn title(session: &Session) -> String {
-    let path = session.ctx.git.project().or_else(|| session.ctx.project_path());
+    let path = session
+        .ctx
+        .git
+        .project()
+        .or_else(|| session.ctx.project_path());
     let Some(path) = path else {
         return "GitOnLAN".into();
     };
@@ -86,8 +100,12 @@ fn title(session: &Session) -> String {
 fn save_bounds(session: &Session, window: &tauri::WebviewWindow) {
     let maximized = window.is_maximized().unwrap_or(false);
     let scale = window.scale_factor().unwrap_or(1.0).max(0.01);
-    let Ok(pos) = window.outer_position() else { return };
-    let Ok(size) = window.inner_size() else { return };
+    let Ok(pos) = window.outer_position() else {
+        return;
+    };
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
     let current = session.ctx.read_settings().window;
     let (x, y, width, height) = if maximized {
         (current.x, current.y, current.width, current.height)

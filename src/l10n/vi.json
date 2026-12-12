@@ -168,6 +168,8 @@
   "shares.dash": "—",
   "shares.last_read": "Đọc lần cuối {0}",
   "shares.overwrite": "Ghi đè ổ này…",
+  "shares.pick": "Chọn thư mục",
+  "shares.pick.title": "Chọn thư mục trên máy khác",
   "shares.pull_this": "Lấy bản này",
   "shares.push.locked": "Đang bị khoá",
   "shares.push.newer": "Ổ có bản mới",

@@ -9,20 +9,20 @@ use crate::error::AppError;
 use crate::git::{self, LogCommit};
 use crate::l10n::Strings;
 use crate::model::{
-    CommitKind, DiffLine, DiffText, FileStatus, LockAction, LockInfo, Relation, ShareOutcome, Side,
-    IGNORE_PATTERNS,
-};
-use crate::services::{
-    attach, branch, commit, conflict, first_commit, history, overwrite, project, pull, push, settings, share_lock,
-    share_probe, share_sync, working_files,
+    CommitKind, DiffLine, DiffText, FileStatus, IGNORE_PATTERNS, LockAction, LockInfo, Relation,
+    ShareOutcome, Side,
 };
 use crate::services::attach::AttachSession;
 use crate::services::history::HistoryRow;
 use crate::services::pull::PullPreview;
 use crate::services::share_watch::ShareSnapshot;
-use crate::session::{self, conflict_kind, Prompt, Session};
+use crate::services::{
+    attach, branch, commit, conflict, first_commit, history, overwrite, project, pull, push,
+    settings, share_lock, share_probe, share_sync, working_files,
+};
+use crate::session::{self, Prompt, Session, conflict_kind};
 use crate::util::{self, share_host};
-use crate::{shell, Ctx};
+use crate::{Ctx, shell};
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,7 +42,11 @@ impl CmdError {
     }
 
     fn text(detail: &str) -> Self {
-        Self { key: None, args: Vec::new(), detail: Some(detail.to_string()) }
+        Self {
+            key: None,
+            args: Vec::new(),
+            detail: Some(detail.to_string()),
+        }
     }
 }
 
@@ -50,7 +54,10 @@ impl From<AppError> for CmdError {
     fn from(err: AppError) -> Self {
         let detail = err.detail().map(str::to_string);
         let (key, args) = match err.known_key() {
-            Some((key, args)) => (Some(key.to_string()), args.into_iter().map(str::to_string).collect()),
+            Some((key, args)) => (
+                Some(key.to_string()),
+                args.into_iter().map(str::to_string).collect(),
+            ),
             None => (None, Vec::new()),
         };
         Self { key, args, detail }
@@ -313,7 +320,9 @@ fn mark_busy(ctx: &Ctx) -> Busy<'_> {
     Busy(ctx)
 }
 
-async fn block<T: Send + 'static>(job: impl FnOnce() -> Result<T, CmdError> + Send + 'static) -> Result<T, CmdError> {
+async fn block<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, CmdError> + Send + 'static,
+) -> Result<T, CmdError> {
     match tauri::async_runtime::spawn_blocking(job).await {
         Ok(result) => result,
         Err(err) => Err(CmdError::text(&err.to_string())),
@@ -325,7 +334,13 @@ fn guard<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn emit_progress(app: &AppHandle, share: &str) {
-    let _ = app.emit("progress", Progress { phase: "push".into(), share: share.to_string() });
+    let _ = app.emit(
+        "progress",
+        Progress {
+            phase: "push".into(),
+            share: share.to_string(),
+        },
+    );
 }
 
 #[tauri::command]
@@ -376,7 +391,16 @@ pub fn dismiss_prompt(session: State<'_, Session>) {
 
 #[tauri::command]
 pub fn pick_folder() -> String {
-    shell::pick_folder().map(|path| path.to_string_lossy().to_string()).unwrap_or_default()
+    shell::pick_folder()
+        .map(|path| path.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn pick_share(title: String) -> String {
+    shell::pick_share(&title)
+        .map(|path| path.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -397,9 +421,20 @@ pub async fn rename_main(session: State<'_, Session>) -> Result<(), CmdError> {
 }
 
 #[tauri::command]
-pub async fn work_diff(session: State<'_, Session>, path: String, status: String) -> Result<DiffView, CmdError> {
+pub async fn work_diff(
+    session: State<'_, Session>,
+    path: String,
+    status: String,
+) -> Result<DiffView, CmdError> {
     let session = session.inner().clone();
-    block(move || Ok(diff_view(&working_files::diff_work(&session.ctx, &path, status_of(&status))?))).await
+    block(move || {
+        Ok(diff_view(&working_files::diff_work(
+            &session.ctx,
+            &path,
+            status_of(&status),
+        )?))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -419,8 +454,22 @@ pub async fn discard_file(session: State<'_, Session>, path: String) -> Result<(
 }
 
 #[tauri::command]
-pub fn preview_message(session: State<'_, Session>, kind: String, summary: String, part: String, changed: String, reason: String) -> String {
-    commit::preview_message(&session.ctx, kind_of(&kind), &summary, &part, &changed, &reason)
+pub fn preview_message(
+    session: State<'_, Session>,
+    kind: String,
+    summary: String,
+    part: String,
+    changed: String,
+    reason: String,
+) -> String {
+    commit::preview_message(
+        &session.ctx,
+        kind_of(&kind),
+        &summary,
+        &part,
+        &changed,
+        &reason,
+    )
 }
 
 #[tauri::command]
@@ -438,7 +487,10 @@ pub async fn send_commit(
 }
 
 #[tauri::command]
-pub async fn push_shares(app: AppHandle, session: State<'_, Session>) -> Result<PushView, CmdError> {
+pub async fn push_shares(
+    app: AppHandle,
+    session: State<'_, Session>,
+) -> Result<PushView, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -461,23 +513,51 @@ pub async fn load_history(session: State<'_, Session>) -> Result<Vec<HistoryView
 }
 
 #[tauri::command]
-pub async fn history_files(session: State<'_, Session>, oid: String) -> Result<Vec<FileView>, CmdError> {
+pub async fn history_files(
+    session: State<'_, Session>,
+    oid: String,
+) -> Result<Vec<FileView>, CmdError> {
     let session = session.inner().clone();
-    block(move || Ok(history::files(&session.ctx, &oid)?.into_iter().map(file_view).collect())).await
+    block(move || {
+        Ok(history::files(&session.ctx, &oid)?
+            .into_iter()
+            .map(file_view)
+            .collect())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn history_diff(session: State<'_, Session>, oid: String, path: String, status: String) -> Result<DiffView, CmdError> {
+pub async fn history_diff(
+    session: State<'_, Session>,
+    oid: String,
+    path: String,
+    status: String,
+) -> Result<DiffView, CmdError> {
     let session = session.inner().clone();
-    block(move || Ok(diff_view(&history::diff(&session.ctx, &oid, &path, status_of(&status))?))).await
+    block(move || {
+        Ok(diff_view(&history::diff(
+            &session.ctx,
+            &oid,
+            &path,
+            status_of(&status),
+        )?))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn revert_commit(app: AppHandle, session: State<'_, Session>, oid: String) -> Result<String, CmdError> {
+pub async fn revert_commit(
+    app: AppHandle,
+    session: State<'_, Session>,
+    oid: String,
+) -> Result<String, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
-        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| session.gate.ask_conflict(&app, kind, files);
+        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| {
+            session.gate.ask_conflict(&app, kind, files)
+        };
         Ok(history::start_revert(&session.ctx, &oid, &resolve)?)
     })
     .await
@@ -507,7 +587,10 @@ pub fn remove_share(session: State<'_, Session>, url: String) {
 }
 
 #[tauri::command]
-pub async fn preview_pull(session: State<'_, Session>, share: String) -> Result<Option<PreviewView>, CmdError> {
+pub async fn preview_pull(
+    session: State<'_, Session>,
+    share: String,
+) -> Result<Option<PreviewView>, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -530,20 +613,29 @@ pub async fn pull_diff(session: State<'_, Session>, path: String) -> Result<Diff
         let Some(preview) = guard(&session.slots.preview).clone() else {
             return Err(CmdError::text("pull"));
         };
-        Ok(diff_view(&pull::preview_diff(&session.ctx, &preview, &path)?))
+        Ok(diff_view(&pull::preview_diff(
+            &session.ctx,
+            &preview,
+            &path,
+        )?))
     })
     .await
 }
 
 #[tauri::command]
-pub async fn apply_pull(app: AppHandle, session: State<'_, Session>) -> Result<PullResult, CmdError> {
+pub async fn apply_pull(
+    app: AppHandle,
+    session: State<'_, Session>,
+) -> Result<PullResult, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
         let Some(preview) = guard(&session.slots.preview).clone() else {
             return Err(CmdError::text("pull"));
         };
-        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| session.gate.ask_conflict(&app, kind, files);
+        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| {
+            session.gate.ask_conflict(&app, kind, files)
+        };
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
         let outcome = pull::apply(&session.ctx, &preview, &resolve, &choice)?;
         if !outcome.paused {
@@ -551,19 +643,30 @@ pub async fn apply_pull(app: AppHandle, session: State<'_, Session>) -> Result<P
         }
         let items = outcome.push.map(|push| push.items).unwrap_or_default();
         let view = push_view(&session, &items);
-        Ok(PullResult { paused: outcome.paused, need_pull: view.need_pull, outcomes: view.outcomes })
+        Ok(PullResult {
+            paused: outcome.paused,
+            need_pull: view.need_pull,
+            outcomes: view.outcomes,
+        })
     })
     .await
 }
 
 #[tauri::command]
-pub async fn prepare_attach(session: State<'_, Session>, share: String) -> Result<AttachView, CmdError> {
+pub async fn prepare_attach(
+    session: State<'_, Session>,
+    share: String,
+) -> Result<AttachView, CmdError> {
     let session = session.inner().clone();
     block(move || prepare_one(&session, &share)).await
 }
 
 #[tauri::command]
-pub fn set_attach(session: State<'_, Session>, paths: Vec<String>, take: bool) -> Result<AttachView, CmdError> {
+pub fn set_attach(
+    session: State<'_, Session>,
+    paths: Vec<String>,
+    take: bool,
+) -> Result<AttachView, CmdError> {
     let mut slot = guard(&session.slots.attach);
     let Some(current) = slot.as_mut() else {
         return Err(CmdError::text("attach"));
@@ -599,7 +702,11 @@ pub fn cancel_attach(session: State<'_, Session>) {
 }
 
 #[tauri::command]
-pub async fn seed_share(app: AppHandle, session: State<'_, Session>, share: String) -> Result<Vec<OutcomeView>, CmdError> {
+pub async fn seed_share(
+    app: AppHandle,
+    session: State<'_, Session>,
+    share: String,
+) -> Result<Vec<OutcomeView>, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -612,7 +719,10 @@ pub async fn seed_share(app: AppHandle, session: State<'_, Session>, share: Stri
 }
 
 #[tauri::command]
-pub async fn update_older(app: AppHandle, session: State<'_, Session>) -> Result<PushView, CmdError> {
+pub async fn update_older(
+    app: AppHandle,
+    session: State<'_, Session>,
+) -> Result<PushView, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -624,7 +734,10 @@ pub async fn update_older(app: AppHandle, session: State<'_, Session>) -> Result
 }
 
 #[tauri::command]
-pub async fn plan_overwrite(session: State<'_, Session>, share: String) -> Result<OverwriteView, CmdError> {
+pub async fn plan_overwrite(
+    session: State<'_, Session>,
+    share: String,
+) -> Result<OverwriteView, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -663,7 +776,10 @@ pub async fn load_branches(session: State<'_, Session>) -> Result<Vec<BranchView
     block(move || {
         Ok(branch::list(&session.ctx)?
             .into_iter()
-            .map(|item| BranchView { name: item.name, current: item.current })
+            .map(|item| BranchView {
+                name: item.name,
+                current: item.current,
+            })
             .collect())
     })
     .await
@@ -692,11 +808,17 @@ pub async fn switch_branch(session: State<'_, Session>, name: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn merge_branch(app: AppHandle, session: State<'_, Session>, name: String) -> Result<(), CmdError> {
+pub async fn merge_branch(
+    app: AppHandle,
+    session: State<'_, Session>,
+    name: String,
+) -> Result<(), CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
-        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| session.gate.ask_conflict(&app, kind, files);
+        let resolve = |kind, files: &[crate::services::conflict::ConflictFile]| {
+            session.gate.ask_conflict(&app, kind, files)
+        };
         branch::merge_into_current(&session.ctx, &name, &resolve)?;
         Ok(())
     })
@@ -711,7 +833,11 @@ pub fn gate_reply(session: State<'_, Session>, reply: GateReply) -> bool {
     if reply.cancel {
         return session.gate.reply_conflict(reply.id, None);
     }
-    let choices = reply.choices.into_iter().map(|item| (item.path, side_of(&item.side))).collect();
+    let choices = reply
+        .choices
+        .into_iter()
+        .map(|item| (item.path, side_of(&item.side)))
+        .collect();
     session.gate.reply_conflict(reply.id, Some(choices))
 }
 
@@ -720,7 +846,11 @@ pub fn lock_watch(session: State<'_, Session>, share: String) -> LockStatus {
     let info = share_lock::read(&share);
     let mut clock = guard(&session.slots.lock_clock);
     if clock.share != share {
-        *clock = session::LockClock { share: share.clone(), previous: String::new(), since: std::time::Instant::now() };
+        *clock = session::LockClock {
+            share: share.clone(),
+            previous: String::new(),
+            since: std::time::Instant::now(),
+        };
     }
     let Some(info) = info else {
         return LockStatus {
@@ -759,7 +889,11 @@ pub fn break_lock(share: String) -> Result<(), CmdError> {
 }
 
 #[tauri::command]
-pub async fn create_first(app: AppHandle, session: State<'_, Session>, patterns: Vec<String>) -> Result<Vec<OutcomeView>, CmdError> {
+pub async fn create_first(
+    app: AppHandle,
+    session: State<'_, Session>,
+    patterns: Vec<String>,
+) -> Result<Vec<OutcomeView>, CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
@@ -772,24 +906,37 @@ pub async fn create_first(app: AppHandle, session: State<'_, Session>, patterns:
 }
 
 #[tauri::command]
-pub async fn conflict_files(session: State<'_, Session>) -> Result<Vec<session::ConflictNote>, CmdError> {
+pub async fn conflict_files(
+    session: State<'_, Session>,
+) -> Result<Vec<session::ConflictNote>, CmdError> {
     let session = session.inner().clone();
     block(move || {
         Ok(conflict::list_files(&session.ctx)?
             .into_iter()
-            .map(|file| session::ConflictNote { path: file.path, binary: file.binary, group: file.group })
+            .map(|file| session::ConflictNote {
+                path: file.path,
+                binary: file.binary,
+                group: file.group,
+            })
             .collect())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn resolve_conflict(session: State<'_, Session>, kind: String, choices: Vec<ChoiceIn>) -> Result<(), CmdError> {
+pub async fn resolve_conflict(
+    session: State<'_, Session>,
+    kind: String,
+    choices: Vec<ChoiceIn>,
+) -> Result<(), CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
         let kind = conflict_kind(&kind);
-        let parsed: Vec<(String, Side)> = choices.into_iter().map(|item| (item.path, side_of(&item.side))).collect();
+        let parsed: Vec<(String, Side)> = choices
+            .into_iter()
+            .map(|item| (item.path, side_of(&item.side)))
+            .collect();
         conflict::apply_choices(&session.ctx, &parsed, kind)?;
         if conflict::list_files(&session.ctx)?.is_empty() {
             conflict::finish(&session.ctx, kind, &session.ctx.author())?;
@@ -802,11 +949,20 @@ pub async fn resolve_conflict(session: State<'_, Session>, kind: String, choices
 fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> {
     let path = PathBuf::from(path);
     if !path.is_dir() {
-        return Ok(OpenView { kind: "missing".into(), root: String::new() });
+        return Ok(OpenView {
+            kind: "missing".into(),
+            root: String::new(),
+        });
     }
     match project::classify(&session.ctx.git, &path)? {
-        project::FolderKind::GitFile => Ok(OpenView { kind: "git-file".into(), root: String::new() }),
-        project::FolderKind::InsideRepo { root } => Ok(OpenView { kind: "nested".into(), root: root.to_string_lossy().to_string() }),
+        project::FolderKind::GitFile => Ok(OpenView {
+            kind: "git-file".into(),
+            root: String::new(),
+        }),
+        project::FolderKind::InsideRepo { root } => Ok(OpenView {
+            kind: "nested".into(),
+            root: root.to_string_lossy().to_string(),
+        }),
         other => {
             if let Some(pending) = session::take_attach(session) {
                 attach::cancel(&session.ctx, &pending);
@@ -815,8 +971,15 @@ fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> 
             project::bind(&session.ctx, &path)?;
             session.slots.missing.store(false, Ordering::SeqCst);
             *guard(&session.slots.prompt) = Prompt::None;
-            let kind = if matches!(other, project::FolderKind::HasCommit) { "ready" } else { "fresh" };
-            Ok(OpenView { kind: kind.into(), root: String::new() })
+            let kind = if matches!(other, project::FolderKind::HasCommit) {
+                "ready"
+            } else {
+                "fresh"
+            };
+            Ok(OpenView {
+                kind: kind.into(),
+                root: String::new(),
+            })
         }
     }
 }
@@ -826,7 +989,11 @@ fn prepare_one(session: &Session, share: &str) -> Result<AttachView, CmdError> {
     if let Some(old) = session::take_attach(session) {
         attach::cancel(&session.ctx, &old);
     }
-    let ready = if share.is_empty() { prepare_welcome(&session.ctx)? } else { attach::prepare(&session.ctx, share)? };
+    let ready = if share.is_empty() {
+        prepare_welcome(&session.ctx)?
+    } else {
+        attach::prepare(&session.ctx, share)?
+    };
     let view = attach_view(&ready);
     *guard(&session.slots.attach) = Some(ready);
     Ok(view)
@@ -849,10 +1016,22 @@ fn prepare_welcome(ctx: &Ctx) -> Result<AttachSession, CmdError> {
             Err(err) => return Err(err.into()),
         }
     }
-    if reached { Err(AppError::EmptyShare.into()) } else { Err(CmdError::key("attach.no_share", &[])) }
+    if reached {
+        Err(AppError::EmptyShare.into())
+    } else {
+        Err(CmdError::key("attach.no_share", &[]))
+    }
 }
 
-fn send_now(app: &AppHandle, session: &Session, kind: &str, summary: &str, part: &str, changed: &str, reason: &str) -> Result<SendView, CmdError> {
+fn send_now(
+    app: &AppHandle,
+    session: &Session,
+    kind: &str,
+    summary: &str,
+    part: &str,
+    changed: &str,
+    reason: &str,
+) -> Result<SendView, CmdError> {
     let _busy = mark_busy(&session.ctx);
     git::require_writable(&session.ctx.git)?;
     let repo = git::repo_info(&session.ctx.git);
@@ -862,7 +1041,12 @@ fn send_now(app: &AppHandle, session: &Session, kind: &str, summary: &str, part:
         let report = commit::send(&session.ctx, kind, summary, part, changed, reason, &choice)?;
         let items = report.push.map(|push| push.items).unwrap_or_default();
         let view = push_view(session, &items);
-        return Ok(SendView { branch: report.branch, pushed: true, need_pull: view.need_pull, outcomes: view.outcomes });
+        return Ok(SendView {
+            branch: report.branch,
+            pushed: true,
+            need_pull: view.need_pull,
+            outcomes: view.outcomes,
+        });
     }
     if session.ctx.author().trim().is_empty() {
         return Err(AppError::NoAuthor.into());
@@ -872,7 +1056,12 @@ fn send_now(app: &AppHandle, session: &Session, kind: &str, summary: &str, part:
     }
     let message = commit::preview_message(&session.ctx, kind, summary, part, changed, reason);
     commit::commit_index(&session.ctx, &session.ctx.author(), &message)?;
-    Ok(SendView { branch: repo.branch, pushed: false, need_pull: false, outcomes: Vec::new() })
+    Ok(SendView {
+        branch: repo.branch,
+        pushed: false,
+        need_pull: false,
+        outcomes: Vec::new(),
+    })
 }
 
 fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
@@ -892,19 +1081,32 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
     };
     let hide = repo_info.missing_main;
     let watch = guard(&session.slots.watch);
-    let (rows, incoming, outgoing, incoming_author, watch_when, reached_any, probed) = if let Some(watch) = watch.as_ref() {
-        (
-            watch.rows.iter().map(|row| row_view(row, hide)).collect(),
-            if hide { None } else { watch.incoming },
-            if hide { None } else { watch.outgoing },
-            if hide { String::new() } else { watch.incoming_author.clone().unwrap_or_default() },
-            util::format_local_time(&watch.when),
-            watch.reached_any,
-            true,
-        )
-    } else {
-        (Vec::new(), None, None, String::new(), String::new(), false, false)
-    };
+    let (rows, incoming, outgoing, incoming_author, watch_when, reached_any, probed) =
+        if let Some(watch) = watch.as_ref() {
+            (
+                watch.rows.iter().map(|row| row_view(row, hide)).collect(),
+                if hide { None } else { watch.incoming },
+                if hide { None } else { watch.outgoing },
+                if hide {
+                    String::new()
+                } else {
+                    watch.incoming_author.clone().unwrap_or_default()
+                },
+                util::format_local_time(&watch.when),
+                watch.reached_any,
+                true,
+            )
+        } else {
+            (
+                Vec::new(),
+                None,
+                None,
+                String::new(),
+                String::new(),
+                false,
+                false,
+            )
+        };
     drop(watch);
     let project_path = settings.project_path.clone();
     let project_name = std::path::Path::new(&project_path)
@@ -923,14 +1125,22 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
         prompt_root,
         git_present: session.ctx.paths.git_present(),
         bound: session.ctx.git.project().is_some(),
-        shares: if session.ctx.git.project().is_some() { session.ctx.read_config().shares } else { Vec::new() },
+        shares: if session.ctx.git.project().is_some() {
+            session.ctx.read_config().shares
+        } else {
+            Vec::new()
+        },
         repo: RepoView {
             has_commit: repo_info.has_commit,
             branch: repo_info.branch,
             missing_main: repo_info.missing_main,
             detached: repo_info.detached,
             foreign: repo_info.foreign,
-            conflict: repo_info.conflict.map(session::conflict_name).unwrap_or("").to_string(),
+            conflict: repo_info
+                .conflict
+                .map(session::conflict_name)
+                .unwrap_or("")
+                .to_string(),
             conflict_count: repo_info.conflict_count,
         },
         files: files.into_iter().map(file_view).collect(),
@@ -941,9 +1151,15 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
         watch_when,
         reached_any,
         probed,
-        outcomes: guard(&session.slots.outcomes).iter().map(|(url, outcome)| outcome_view(url, outcome)).collect(),
+        outcomes: guard(&session.slots.outcomes)
+            .iter()
+            .map(|(url, outcome)| outcome_view(url, outcome))
+            .collect(),
         split: settings.window.split,
-        ignore: IGNORE_PATTERNS.iter().map(|item| (*item).to_string()).collect(),
+        ignore: IGNORE_PATTERNS
+            .iter()
+            .map(|item| (*item).to_string())
+            .collect(),
         project_path,
     })
 }
@@ -953,11 +1169,31 @@ fn row_view(row: &ShareSnapshot, hide: bool) -> ShareRowView {
         url: row.url.clone(),
         host: row.host.clone(),
         reachable: row.reachable,
-        relation: if hide { String::new() } else { relation_name(row.relation).to_string() },
-        older_than: if hide { String::new() } else { row.older_than.clone().unwrap_or_default() },
-        lock_machine: row.lock.as_ref().map(|info| info.machine.clone()).unwrap_or_default(),
-        lock_user: row.lock.as_ref().map(|info| info.user.clone()).unwrap_or_default(),
-        lock_started: row.lock.as_ref().map(|info| info.started.clone()).unwrap_or_default(),
+        relation: if hide {
+            String::new()
+        } else {
+            relation_name(row.relation).to_string()
+        },
+        older_than: if hide {
+            String::new()
+        } else {
+            row.older_than.clone().unwrap_or_default()
+        },
+        lock_machine: row
+            .lock
+            .as_ref()
+            .map(|info| info.machine.clone())
+            .unwrap_or_default(),
+        lock_user: row
+            .lock
+            .as_ref()
+            .map(|info| info.user.clone())
+            .unwrap_or_default(),
+        lock_started: row
+            .lock
+            .as_ref()
+            .map(|info| info.started.clone())
+            .unwrap_or_default(),
         summary: row.summary.clone(),
         author: row.author.clone(),
         when: row.when.clone(),
@@ -973,7 +1209,10 @@ fn push_view(session: &Session, items: &[(String, ShareOutcome)]) -> PushView {
     }
     PushView {
         need_pull: commit::outcomes_need_pull(items),
-        outcomes: items.iter().map(|(url, outcome)| outcome_view(url, outcome)).collect(),
+        outcomes: items
+            .iter()
+            .map(|(url, outcome)| outcome_view(url, outcome))
+            .collect(),
     }
 }
 
@@ -987,11 +1226,21 @@ fn outcome_view(url: &str, outcome: &ShareOutcome) -> OutcomeView {
         ShareOutcome::Locked(info) => ("locked", info.machine.clone(), String::new()),
         ShareOutcome::Failed(text) => ("failed", String::new(), text.clone()),
     };
-    OutcomeView { url: url.to_string(), host: share_host(url), kind: kind.to_string(), machine, detail }
+    OutcomeView {
+        url: url.to_string(),
+        host: share_host(url),
+        kind: kind.to_string(),
+        machine,
+        detail,
+    }
 }
 
 fn file_view(file: crate::model::WorkFile) -> FileView {
-    FileView { path: file.path, status: status_name(file.status).to_string(), local_only: file.local_only }
+    FileView {
+        path: file.path,
+        status: status_name(file.status).to_string(),
+        local_only: file.local_only,
+    }
 }
 
 fn history_view(row: &HistoryRow) -> HistoryView {

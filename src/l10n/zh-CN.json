@@ -168,6 +168,8 @@
   "shares.dash": "—",
   "shares.last_read": "上次读取 {0}",
   "shares.overwrite": "覆盖此盘…",
+  "shares.pick": "选择文件夹",
+  "shares.pick.title": "选择另一台电脑上的文件夹",
   "shares.pull_this": "取回此版本",
   "shares.push.locked": "已被锁定",
   "shares.push.newer": "共享盘有新版本",

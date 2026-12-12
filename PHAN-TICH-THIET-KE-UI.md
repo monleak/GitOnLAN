@@ -292,7 +292,7 @@ Các app kia chỉ có danh sách remote với URL và nút fetch. Ở đây m�
 Danh sách ổ là của thư mục chương trình đang mở, đọc từ `.gitonlan` trong thư mục đó. Đổi thư mục thì bảng đổi theo.
 
 ```text
-[ \\MAY-1\dev\quan-ly.git                    ] [Thêm]
+[ \\MAY-1\dev\quan-ly.git                    ] [Chọn thư mục] [Thêm]
 
 Ổ            Kết nối    Quan hệ                            Lần đẩy vừa rồi     Khoá   Commit trên ổ
 \\MAY-1\...  Tới được   Khớp, cũ hơn MAY-2                 Đã đẩy              —      8ce8260 [Sửa lỗi] Sửa…  Văn A  10/12
@@ -339,11 +339,13 @@ Các nút nằm dưới bảng và bật theo dòng đang chọn. Menu chuột p
 
 Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đang mở, rồi đọc ổ đó. Ổ chưa có lịch sử hiện là ổ trống. App không tự tạo repo bare khi thêm ổ hay khi đẩy. Việc đó chỉ chạy ở lần tạo bản gốc và ở nút **Tạo trên ổ này**, để gõ sai đường dẫn không sinh ra một repo lạ.
 
+**Chọn thư mục** mở hộp chọn thư mục của Windows, cùng kiểu với **Chọn thư mục khác…**. Lần đầu mở ở mục Mạng để trỏ thư mục máy khác đang chia sẻ, sau đó nhớ chỗ vừa chọn. Chọn thư mục là đủ, không chọn file `.git`. Đường dẫn kết thúc bằng `\.git` thì app lưu thư mục chứa nó. Thư mục bare tên `ten.git` giữ nguyên. Chọn xong thì đường dẫn được thêm như bấm **Thêm**. Thư mục nằm trên ổ đĩa đã ánh xạ thì app lưu dạng UNC. Ô đường dẫn vẫn để dán UNC, kể cả thư mục chưa có. Ô gợi ý là `\\MAY\share\thu-muc`.
+
 ## Khi chưa có lịch sử
 
 Màn này thay ba tab khi chưa chọn thư mục, khi thư mục đang mở chưa có `.git`, hoặc khi `.git` chưa có commit nào. Ngôn ngữ vẫn ở ray. Người sửa nằm trên màn này, vì commit đầu cần tên. **Lấy về**, **Đẩy**, và **Nhánh** tắt.
 
-Từ trên xuống: ô đường dẫn và nút **Chọn thư mục**, danh sách ổ chung với ô UNC, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút một câu.
+Từ trên xuống: ô đường dẫn và nút **Chọn thư mục**, danh sách ổ chung với ô UNC, **Chọn thư mục**, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút một câu. **Chọn thư mục** cạnh ô UNC mở hộp thư mục của Windows, mặc định ở mục Mạng.
 
 Danh sách ổ chung là của thư mục đang chọn. Chọn thư mục xong, app đọc `.gitonlan` trong đó và hiện ngay các ổ đã khai, nếu có. Thêm hay gỡ một ổ thì ghi thẳng vào `.gitonlan` của thư mục đó. Chưa chọn thư mục thì phần danh sách ổ tắt.
 
@@ -384,11 +386,11 @@ Mở hộp thoại ghép ở mục dưới. Xong việc chọn file, đóng hộ
 
 Hộp thoại là một thẻ giữa cửa sổ, bo 16px, viền tóc, nền trắng, bóng nhẹ. Phía sau là một lớp mờ trên nền cửa sổ. Esc luôn là huỷ hoặc để sau, không bao giờ là ghi đè, mở khoá, hay đồng ý lấy về.
 
-Hộp thoại có danh sách và diff thì đổi cỡ được, cùng cỡ tối thiểu với cửa sổ chính. Riêng **Chọn thư mục khác…** mở hộp chọn thư mục của Windows, vì đó là hộp của hệ thống.
+Hộp thoại có danh sách và diff thì đổi cỡ được, cùng cỡ tối thiểu với cửa sổ chính. Riêng **Chọn thư mục khác…** và **Chọn thư mục** cạnh ô ổ chung mở hộp chọn thư mục của Windows, vì đó là hộp của hệ thống. Hộp của ổ chung mở mặc định ở mục Mạng.
 
 ### File không đưa vào Git
 
-Hộp thoại trước commit đầu. Danh sách ô chọn, mặc định được chọn. Nhãn là đúng mẫu file, không dịch: `bin/`, `obj/`, `.vs/`, `*.user`, `*.suo`, `TestResults/`, `*.log`, `*.pdb`, `*.cache`, `UpgradeLog*.htm`, `_UpgradeReport_Files/`, `packages/`.
+Hộp thoại trước commit đầu. Danh sách ô chọn, mặc định được chọn. Nhãn là đúng mẫu file, không dịch: `bin/`, `obj/`, `Exe/`, `.vs/`, `*.user`, `*.suo`, `TestResults/`, `*.log`, `*.pdb`, `*.cache`, `UpgradeLog*.htm`, `_UpgradeReport_Files/`, `packages/`.
 
 Dòng `packages/` có thêm một câu: bỏ chọn nếu nhóm vẫn đưa gói NuGet vào lịch sử vì máy build không restore được.
 

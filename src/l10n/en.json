@@ -168,6 +168,8 @@
   "shares.dash": "—",
   "shares.last_read": "Last read {0}",
   "shares.overwrite": "Overwrite this drive…",
+  "shares.pick": "Choose folder",
+  "shares.pick.title": "Choose a folder on another computer",
   "shares.pull_this": "Pull this copy",
   "shares.push.locked": "Locked",
   "shares.push.newer": "Drive has a newer copy",

@@ -112,7 +112,10 @@ pub enum Relation {
 
 impl Relation {
     pub fn counts(self) -> bool {
-        matches!(self, Self::Match | Self::ShareNewer | Self::LocalNewer | Self::Diverged)
+        matches!(
+            self,
+            Self::Match | Self::ShareNewer | Self::LocalNewer | Self::Diverged
+        )
     }
 }
 
@@ -197,6 +200,7 @@ pub const DIFF_LINE_CAP: usize = 5000;
 pub const IGNORE_PATTERNS: &[&str] = &[
     "bin/",
     "obj/",
+    "Exe/",
     ".vs/",
     "*.user",
     "*.suo",
