@@ -50,15 +50,6 @@ pub enum CommitKind {
 }
 
 impl CommitKind {
-    pub fn from_index(index: usize) -> Self {
-        match index {
-            1 => Self::Fix,
-            2 => Self::Ui,
-            3 => Self::Other,
-            _ => Self::Feature,
-        }
-    }
-
     pub fn label_key(self) -> &'static str {
         match self {
             Self::Feature => "form.type.feature",
@@ -74,16 +65,6 @@ pub enum FileStatus {
     Added,
     Modified,
     Deleted,
-}
-
-impl FileStatus {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Added => "changes.added",
-            Self::Modified => "changes.modified",
-            Self::Deleted => "changes.deleted",
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -117,20 +98,6 @@ pub enum ShareOutcome {
     Unrelated,
     Locked(LockInfo),
     Failed(String),
-}
-
-impl ShareOutcome {
-    pub fn label_key(&self) -> &'static str {
-        match self {
-            Self::Pushed => "shares.push.ok",
-            Self::Unreachable => "shares.push.unreachable",
-            Self::Newer => "shares.push.newer",
-            Self::Empty => "shares.push.empty",
-            Self::Unrelated => "shares.push.unrelated",
-            Self::Locked(_) => "shares.push.locked",
-            Self::Failed(_) => "err.unknown",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -170,11 +137,31 @@ pub enum Side {
     Manual,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiffKind {
+    Add,
+    Del,
+    Ctx,
+    Hunk,
+    Gap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffLine {
+    pub kind: DiffKind,
+    pub text: String,
+    pub old_no: Option<u32>,
+    pub new_no: Option<u32>,
+}
+
 #[derive(Clone, Debug)]
 pub struct DiffText {
     pub binary: bool,
     pub text: String,
     pub hidden_lines: usize,
+    pub lines: Vec<DiffLine>,
 }
 
 #[derive(Clone, Debug)]

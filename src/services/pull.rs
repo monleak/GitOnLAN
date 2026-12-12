@@ -20,12 +20,6 @@ pub struct PreviewFile {
     pub move_aside: bool,
 }
 
-impl PreviewFile {
-    pub fn needs_care(&self) -> bool {
-        self.will_conflict || self.dirty || self.move_aside
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct PullPreview {
     pub share: String,

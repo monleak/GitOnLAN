@@ -59,16 +59,7 @@ pub fn has_commit(git: &GitRunner) -> bool {
     git.repo_exists() && ref_ok(git, "HEAD")
 }
 
-/// Branch and read-only markers, without scanning the work tree.
-pub fn repo_brief(git: &GitRunner) -> RepoInfo {
-    survey(git, false)
-}
-
 pub fn repo_info(git: &GitRunner) -> RepoInfo {
-    survey(git, true)
-}
-
-fn survey(git: &GitRunner, conflicts: bool) -> RepoInfo {
     if !git.repo_exists() {
         return RepoInfo::default();
     }
@@ -89,10 +80,8 @@ fn survey(git: &GitRunner, conflicts: bool) -> RepoInfo {
     let foreign = ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "BISECT_LOG"]
         .iter()
         .any(|name| git.marker_exists(name));
-    let unmerged = if conflicts && has_commit { unmerged_paths(git) } else { Vec::new() };
-    let conflict = if !conflicts {
-        None
-    } else if git.marker_exists("MERGE_HEAD") {
+    let unmerged = if has_commit { unmerged_paths(git) } else { Vec::new() };
+    let conflict = if git.marker_exists("MERGE_HEAD") {
         Some(ConflictKind::Merge)
     } else if git.marker_exists("REVERT_HEAD") {
         Some(ConflictKind::Revert)

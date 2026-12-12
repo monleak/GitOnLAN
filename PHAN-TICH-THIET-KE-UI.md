@@ -81,7 +81,9 @@ Trang là một mặt bàn làm việc sáng, một màu nhấn lục, không kh
 | Bo góc | 10px cho chip và dòng, 12px cho thẻ, 16px cho hộp thoại |
 | Bóng | chỉ nút chính và thẻ hộp thoại, pha lục, rất nhẹ |
 
-Một màu nhấn. Lục dùng cho dấu app, mục ray đang chọn, chấm trên chip có việc, chữ liên kết, dấu đã xong, nút chính, và nền dòng thêm trong diff. Nút ghi đè, gỡ, và mở khoá không dùng lục. Không tím, không chàm, không lục neon.
+Một màu nhấn cho cửa sổ. Lục dùng cho dấu app, mục ray đang chọn, chấm trên chip có việc, chữ liên kết, dấu đã xong, nút chính, và nền dòng thêm trong diff. Nút ghi đè, gỡ, và mở khoá không dùng lục. Không tím, không chàm, không lục neon trên nút, ray, hay thẻ.
+
+Riêng ô diff tô token trong file chữ, để đọc code như một IDE. Từ khoá `#1d4f91`. Chuỗi `#a31515`. Ghi chú nghiêng `#5e6a63`. Số `#0b7a52`. Tên kiểu `#1a6b82`. Chỉ thị `#6b4a42`. Tên thuộc tính `#8a5a12`. Những màu này không dùng ở chỗ khác.
 
 Space Grotesk cho tên thư mục, tiêu đề nhóm, và số lớn. Inter cho câu, nhãn, và nút. JetBrains Mono cho đường dẫn, tên file, tên nhánh, số commit, mã, và dòng giờ. Nhãn phụ có thể cách bằng dấu chấm giữa. Tiếng Việt và tiếng Trung giữ kiểu chữ của ngôn ngữ đó, không viết hoa toàn bộ.
 
@@ -251,10 +253,10 @@ Ctrl+Enter ở trong form thì bấm nút gửi nếu nút đang bật. Enter tr
 │                                       │ Form\InDon.cs          Thêm               │
 │ [Thêm chức năng] In đơn               ├ Sửa   Form\DonHang.cs ────────────────────┤
 │ Trần Thị B · 09/12 16:40 · f9fdf0c    │ … void Luu()                              │
-│ · MAY-3                               │       if (don == null) return;           │
-│                                       │ -     Ghi(don);                           │
-│                                       │ +     if (!KiemTra(don)) return;         │
-│                                       │ +     Ghi(don);                           │
+│ · MAY-3                               │ 14        if (don == null) return;       │
+│                                       │    −      Ghi(don);                      │
+│                                       │ 14 +      if (!KiemTra(don)) return;     │
+│                                       │ 15 +      Ghi(don);                      │
 └───────────────────────────────────────┴───────────────────────────────────────────┘
 ```
 
@@ -275,7 +277,9 @@ Bên phải, từ trên xuống:
 - **Dòng đang xem:** trạng thái và đường dẫn của file đang chọn, đường dẫn bằng JetBrains Mono, dài thì cắt cuối.
 - **Diff** của file đang chọn. Chọn commit thì file đầu được chọn, diff hiện ngay. Commit gộp thì so với bản của máy đã gộp, tức cha thứ nhất.
 
-Diff một cột, JetBrains Mono, trên sàn `#f1f5f1`. Không hiện dòng máy của Git (`diff --git`, `index`, `---`, `+++`). Đoạn nào Git có tên hàm thì một dòng `…` cộng tên đó, nền `#eef1ed`. Dòng mất nền `#f8f1ee` và dấu `-`. Dòng thêm nền `#e7f4ec` và dấu `+`. File mới toàn dòng thêm. File xóa toàn dòng mất. File không phải chữ: tên, trạng thái, một câu không xem từng dòng. Không vẽ ảnh. Diff dài hơn 5.000 dòng thì cắt, dòng cuối nói còn bao nhiêu dòng chưa hiện. Không có dòng chữ thì một câu trong ô diff.
+Diff một cột, JetBrains Mono, trong khung bo 12px trên sàn `#f1f5f1`. Không hiện dòng máy của Git (`diff --git`, `index`, `---`, `+++`). Mỗi dòng code có số dòng ở rãnh trái, rồi dấu `+` hoặc `-` nếu dòng thêm hoặc mất. Dòng ngữ cảnh chỉ có số dòng của bản mới. Dòng mất lấy số dòng của bản cũ. Đoạn nào Git có tên hàm thì một dòng `…` cộng tên đó, nền `#eef1ed`, không có số dòng.
+
+Nền dòng thêm `#e7f4ec`. Nền dòng mất `#f8f1ee`, chữ thường `#6b4a42`. Đoạn chữ thực sự đổi trong một dòng được tô đậm hơn: thêm `#b7e4c9`, mất `#f0cfc4`. Token giữ màu của ô diff, kể cả khi nằm trên nền thêm hoặc mất. File mới toàn dòng thêm, số dòng từ 1. File xoá toàn dòng mất. File không phải chữ: tên, trạng thái, một câu không xem từng dòng. Không vẽ ảnh. Diff dài hơn 5.000 dòng thì cắt, dòng cuối nói còn bao nhiêu dòng chưa hiện. Không có dòng chữ thì một câu trong ô diff.
 
 Chuột phải một commit: **Hoàn commit này**. Không có xoá commit, không có sửa message, không có cherry-pick. Với commit gộp, mục này tắt, kèm một câu: commit gộp không hoàn được.
 
@@ -565,7 +569,7 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 | Bảng file, ổ, nhánh, file trùng | Dòng chọn cả hàng. Hàng đang chọn dùng nền `#e8f4ee` |
 | Nhóm file sẽ gửi, giữ riêng, ba nhóm lúc ghép | Tiêu đề nhóm Space Grotesk, rồi các dòng |
 | File bỏ qua | Dòng có ô chọn. Mẫu file là mono, không dịch |
-| Diff | Khối mono trên sàn `#f1f5f1`. Dòng thêm nền `#e7f4ec`. Dòng mất nền `#f8f1ee` |
+| Diff | Khối mono trên sàn `#f1f5f1`, rãnh số dòng. Dòng thêm nền `#e7f4ec`. Dòng mất nền `#f8f1ee`. Token có màu trong ô diff. Đoạn chữ đổi trong dòng được tô đậm hơn |
 | Sẽ ghi, message đầy đủ | Khối chỉ đọc. Message lịch sử dùng Inter, tên file trong đó vẫn mono |
 | Chi tiết lỗi | Khối mono chỉ đọc |
 | Vạch chia | Vạch tóc 1px, kéo bằng chuột |

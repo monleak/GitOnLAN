@@ -1,7 +1,7 @@
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, classify, GitCall, LogMode};
-use crate::model::{DiffText, FileStatus, WorkFile};
+use crate::model::{DiffKind, DiffLine, DiffText, FileStatus, WorkFile};
 use crate::services::project::is_local_only;
 use crate::util::{self, project_join};
 
@@ -60,16 +60,20 @@ pub fn diff_work(ctx: &Ctx, path: &str, status: FileStatus) -> Result<DiffText, 
             if full.is_file() {
                 let bytes = std::fs::read(&full).unwrap_or_default();
                 if util::looks_binary(&bytes) {
-                    return Ok(DiffText { binary: true, text: String::new(), hidden_lines: 0 });
+                    return Ok(binary_diff());
                 }
                 let text = util::decode_source(&bytes);
-                let added = text
+                let lines = text
                     .lines()
-                    .map(|line| format!("+{line}"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let (text, hidden) = util::limit_diff(&added);
-                return Ok(DiffText { binary: false, text, hidden_lines: hidden });
+                    .enumerate()
+                    .map(|(index, line)| DiffLine {
+                        kind: DiffKind::Add,
+                        text: line.to_string(),
+                        old_no: None,
+                        new_no: Some((index as u32).saturating_add(1)),
+                    })
+                    .collect();
+                return Ok(text_diff(lines));
             }
         }
     }
@@ -88,12 +92,19 @@ pub fn load_diff(ctx: &Ctx, args: Vec<String>) -> Result<DiffText, AppError> {
     }
     let raw = output.stdout_text();
     if raw.lines().any(|line| line.starts_with("Binary files ")) {
-        return Ok(DiffText { binary: true, text: String::new(), hidden_lines: 0 });
+        return Ok(binary_diff());
     }
     let decoded = util::decode_source(&output.stdout);
-    let shown = util::present_diff(&decoded);
-    let (text, hidden) = util::limit_diff(&shown);
-    Ok(DiffText { binary: false, text, hidden_lines: hidden })
+    Ok(text_diff(util::present_lines(&decoded)))
+}
+
+fn binary_diff() -> DiffText {
+    DiffText { binary: true, text: String::new(), hidden_lines: 0, lines: Vec::new() }
+}
+
+fn text_diff(lines: Vec<DiffLine>) -> DiffText {
+    let (text, lines, hidden) = util::finish_diff(lines);
+    DiffText { binary: false, text, hidden_lines: hidden, lines }
 }
 
 pub fn tracked_dirty(ctx: &Ctx) -> Result<Vec<String>, AppError> {

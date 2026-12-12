@@ -9,7 +9,8 @@ use crate::error::AppError;
 use crate::git::{self, LogCommit};
 use crate::l10n::Strings;
 use crate::model::{
-    CommitKind, DiffText, FileStatus, LockAction, LockInfo, Relation, ShareOutcome, Side, IGNORE_PATTERNS,
+    CommitKind, DiffLine, DiffText, FileStatus, LockAction, LockInfo, Relation, ShareOutcome, Side,
+    IGNORE_PATTERNS,
 };
 use crate::services::{
     attach, branch, commit, conflict, first_commit, history, overwrite, project, pull, push, settings, share_lock,
@@ -204,6 +205,7 @@ pub struct DiffView {
     binary: bool,
     text: String,
     hidden: usize,
+    lines: Vec<DiffLine>,
 }
 
 #[derive(serde::Serialize)]
@@ -1004,7 +1006,12 @@ fn history_view(row: &HistoryRow) -> HistoryView {
 }
 
 fn diff_view(diff: &DiffText) -> DiffView {
-    DiffView { binary: diff.binary, text: diff.text.clone(), hidden: diff.hidden_lines }
+    DiffView {
+        binary: diff.binary,
+        text: diff.text.clone(),
+        hidden: diff.hidden_lines,
+        lines: diff.lines.clone(),
+    }
 }
 
 fn preview_view(preview: &PullPreview) -> PreviewView {

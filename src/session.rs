@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -98,10 +98,6 @@ pub fn clear_cache(session: &Session) {
 
 pub fn take_attach(session: &Session) -> Option<AttachSession> {
     lock(&session.slots.attach).take()
-}
-
-pub fn path_text(path: &Path) -> String {
-    path.to_string_lossy().to_string()
 }
 
 fn lock<T>(slot: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

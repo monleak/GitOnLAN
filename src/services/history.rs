@@ -30,18 +30,6 @@ impl HistoryRow {
             format!("{}  {}", self.branches.join(", "), self.subject)
         }
     }
-
-    pub fn matches(&self, filter: &str) -> bool {
-        if filter.is_empty() {
-            return true;
-        }
-        let filter = filter.to_lowercase();
-        self.message.to_lowercase().contains(&filter)
-            || self.author.to_lowercase().contains(&filter)
-            || self.shares.to_lowercase().contains(&filter)
-            || self.branches.iter().any(|name| name.to_lowercase().contains(&filter))
-            || self.oid.to_lowercase().starts_with(&filter)
-    }
 }
 
 pub fn short_oid(oid: &str) -> String {
@@ -237,17 +225,6 @@ mod tests {
         assert!(text.starts_with("[Sửa lỗi] Sửa nút lưu\n\nPhần: Đơn hàng\n\n"));
         assert!(text.ends_with("Nguyễn Văn A · 10/12 20:25 · 8ce8260 · MAY-1"));
         assert_eq!(row().title(), "main  [Sửa lỗi] Sửa nút lưu");
-    }
-
-    #[test]
-    fn filter_matches_message_author_share_and_hash() {
-        let row = row();
-        assert!(row.matches("đơn hàng"));
-        assert!(row.matches("NGUYỄN"));
-        assert!(row.matches("may-1"));
-        assert!(row.matches("8ce8260"));
-        assert!(row.matches("main"));
-        assert!(!row.matches("không có"));
     }
 }
 

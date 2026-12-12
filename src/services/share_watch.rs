@@ -210,14 +210,3 @@ fn single_author(ctx: &Ctx, refs: &[String]) -> Option<String> {
     names.dedup();
     if names.len() == 1 { names.pop() } else { None }
 }
-
-pub fn relation_text_key(relation: Relation) -> &'static str {
-    match relation {
-        Relation::Match => "shares.rel.match",
-        Relation::ShareNewer => "shares.rel.newer",
-        Relation::LocalNewer => "shares.rel.local",
-        Relation::Diverged => "shares.rel.diverged",
-        Relation::Empty => "shares.rel.empty",
-        Relation::Unrelated => "shares.rel.unrelated",
-    }
-}

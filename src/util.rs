@@ -17,7 +17,7 @@ use windows::Win32::System::Time::{
 };
 
 use crate::error::AppError;
-use crate::model::Language;
+use crate::model::{DiffKind, DiffLine, Language};
 use crate::paths::AppPaths;
 
 const GITCONFIG: &str = "[safe]\n\tdirectory = *\n";
@@ -397,28 +397,29 @@ pub fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8192).any(|b| *b == 0)
 }
 
-pub fn limit_diff(text: &str) -> (String, usize) {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    if lines.len() <= crate::model::DIFF_LINE_CAP {
-        return (text.to_string(), 0);
-    }
-    let hidden = lines.len() - crate::model::DIFF_LINE_CAP;
-    (lines[..crate::model::DIFF_LINE_CAP].concat(), hidden)
-}
-
 /// Turns a Git diff into the lines a person reads: removed, added, and context.
 /// Drops `diff --git`, `index`, and the `---` / `+++` file headers. A hunk that
 /// names a function becomes one `…` line. Headers are only dropped before the
 /// first hunk, so a deleted line that starts with `--` stays.
 pub fn present_diff(raw: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
+    render_presented(&trim_gaps(present_lines(raw)))
+}
+
+/// Same lines as [`present_diff`], plus the old and new line numbers from each
+/// `@@` header. A new file starts at line 1 on the added side.
+pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
+    let mut out = Vec::new();
     let mut seen_hunk = false;
     let mut rename_from: Option<String> = None;
+    let mut old_no = 1u32;
+    let mut new_no = 1u32;
     for raw_line in raw.split('\n') {
         let line = raw_line.trim_end_matches('\r');
         if line.starts_with("diff --git ") {
             seen_hunk = false;
             rename_from = None;
+            old_no = 1;
+            new_no = 1;
             continue;
         }
         if !seen_hunk {
@@ -428,48 +429,162 @@ pub fn present_diff(raw: &str) -> String {
             }
             if let Some(path) = line.strip_prefix("rename to ") {
                 if let Some(from) = rename_from.take() {
-                    out.push(format!("\u{2026} {from} \u{2192} {path}"));
+                    push_hunk(&mut out, &format!("{from} \u{2192} {path}"));
                 }
                 continue;
             }
             if line.starts_with("@@") {
-                push_hunk(&mut out, hunk_context(line));
+                let (old_start, new_start, context) = parse_hunk_header(line);
+                old_no = old_start;
+                new_no = new_start;
+                push_hunk(&mut out, context);
                 seen_hunk = true;
             }
             continue;
         }
         if line.starts_with("@@") {
-            push_hunk(&mut out, hunk_context(line));
+            let (old_start, new_start, context) = parse_hunk_header(line);
+            old_no = old_start;
+            new_no = new_start;
+            push_hunk(&mut out, context);
             continue;
         }
         if line == "\\ No newline at end of file" {
             continue;
         }
-        out.push(line.to_string());
+        if line.is_empty() {
+            out.push(gap_line());
+            continue;
+        }
+        let (kind, text) = match line.chars().next() {
+            Some('+') => (DiffKind::Add, &line[1..]),
+            Some('-') => (DiffKind::Del, &line[1..]),
+            Some(' ') => (DiffKind::Ctx, &line[1..]),
+            _ => (DiffKind::Ctx, line),
+        };
+        let (old, new) = match kind {
+            DiffKind::Add => (None, next_no(&mut new_no)),
+            DiffKind::Del => (next_no(&mut old_no), None),
+            _ => (next_no(&mut old_no), next_no(&mut new_no)),
+        };
+        out.push(DiffLine { kind, text: text.to_string(), old_no: old, new_no: new });
     }
-    while out.last().is_some_and(|line| line.is_empty()) {
-        out.pop();
-    }
-    if out.is_empty() {
-        String::new()
-    } else {
-        let mut text = out.join("\n");
-        text.push('\n');
-        text
-    }
+    out
 }
 
-fn push_hunk(out: &mut Vec<String>, context: &str) {
+pub(crate) fn finish_diff(lines: Vec<DiffLine>) -> (String, Vec<DiffLine>, usize) {
+    let mut lines = trim_gaps(lines);
+    let hidden = lines.len().saturating_sub(crate::model::DIFF_LINE_CAP);
+    if lines.len() > crate::model::DIFF_LINE_CAP {
+        lines.truncate(crate::model::DIFF_LINE_CAP);
+        lines = trim_gaps(lines);
+    }
+    let text = render_presented(&lines);
+    (text, lines, hidden)
+}
+
+fn trim_gaps(mut lines: Vec<DiffLine>) -> Vec<DiffLine> {
+    while lines.last().is_some_and(|line| line.kind == DiffKind::Gap) {
+        lines.pop();
+    }
+    lines
+}
+
+fn render_presented(lines: &[DiffLine]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut text = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        match line.kind {
+            DiffKind::Gap => {}
+            DiffKind::Hunk => {
+                text.push('\u{2026}');
+                text.push(' ');
+                text.push_str(&line.text);
+            }
+            DiffKind::Add => {
+                text.push('+');
+                text.push_str(&line.text);
+            }
+            DiffKind::Del => {
+                text.push('-');
+                text.push_str(&line.text);
+            }
+            DiffKind::Ctx => {
+                text.push(' ');
+                text.push_str(&line.text);
+            }
+        }
+    }
+    text.push('\n');
+    text
+}
+
+fn push_hunk(out: &mut Vec<DiffLine>, context: &str) {
     if context.is_empty() {
         if !out.is_empty() {
-            out.push(String::new());
+            out.push(gap_line());
         }
         return;
     }
     if !out.is_empty() {
-        out.push(String::new());
+        out.push(gap_line());
     }
-    out.push(format!("\u{2026} {context}"));
+    out.push(DiffLine { kind: DiffKind::Hunk, text: context.to_string(), old_no: None, new_no: None });
+}
+
+fn gap_line() -> DiffLine {
+    DiffLine { kind: DiffKind::Gap, text: String::new(), old_no: None, new_no: None }
+}
+
+fn next_no(n: &mut u32) -> Option<u32> {
+    if *n == 0 {
+        return None;
+    }
+    let cur = *n;
+    *n = n.saturating_add(1);
+    Some(cur)
+}
+
+fn parse_hunk_header(line: &str) -> (u32, u32, &str) {
+    let context = hunk_context(line);
+    let mut old_start = 1u32;
+    let mut new_start = 1u32;
+    if let Some(rest) = line.strip_prefix("@@") {
+        let rest = rest.trim_start();
+        if let Some(rest) = rest.strip_prefix('-') {
+            if let Some((num, rest)) = split_hunk_num(rest) {
+                old_start = num;
+                let rest = rest.trim_start();
+                if let Some(rest) = rest.strip_prefix('+') {
+                    if let Some((num, _)) = split_hunk_num(rest) {
+                        new_start = num;
+                    }
+                }
+            }
+        }
+    }
+    (old_start, new_start, context)
+}
+
+fn split_hunk_num(s: &str) -> Option<(u32, &str)> {
+    let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    if end == 0 {
+        return None;
+    }
+    let num = s[..end].parse().ok()?;
+    let rest = &s[end..];
+    let rest = if let Some(rest) = rest.strip_prefix(',') {
+        let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        &rest[end..]
+    } else {
+        rest
+    };
+    Some((num, rest))
 }
 
 fn hunk_context(line: &str) -> &str {
@@ -599,6 +714,7 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::DiffKind;
 
     #[test]
     fn sha256_known_vectors() {
@@ -685,6 +801,58 @@ rename to Bar.cs
         assert!(text.contains("-a\n"));
         assert!(text.contains("+b\n"));
         assert!(!text.contains("@@"));
+    }
+
+    #[test]
+    fn present_lines_number_each_side_of_a_hunk() {
+        let raw = "\
+@@ -10,6 +10,7 @@ void Luu()
+     public void Luu()
+-        if (soLuong <= 0) return;
++        if (soLuong <= 0) {
++            return;
++        }
+         Save();
+";
+        let lines = present_lines(raw);
+        let del = lines
+            .iter()
+            .find(|line| line.kind == DiffKind::Del && line.text.contains("soLuong"))
+            .unwrap();
+        assert_eq!(del.old_no, Some(11));
+        assert_eq!(del.new_no, None);
+        let added = lines
+            .iter()
+            .find(|line| line.kind == DiffKind::Add && line.text.contains("return;"))
+            .unwrap();
+        assert_eq!(added.old_no, None);
+        assert_eq!(added.new_no, Some(12));
+        let save = lines.iter().find(|line| line.text.contains("Save()")).unwrap();
+        assert_eq!(save.kind, DiffKind::Ctx);
+        assert_eq!(save.old_no, Some(12));
+        assert_eq!(save.new_no, Some(14));
+        let hunk = lines.iter().find(|line| line.kind == DiffKind::Hunk).unwrap();
+        assert_eq!(hunk.text, "void Luu()");
+    }
+
+    #[test]
+    fn a_new_file_is_numbered_from_one() {
+        let raw = "\
+diff --git a/A.cs b/A.cs
+new file mode 100644
+--- /dev/null
++++ b/A.cs
+@@ -0,0 +1,2 @@
++alpha
++beta
+";
+        let lines = present_lines(raw);
+        let adds: Vec<_> = lines.iter().filter(|line| line.kind == DiffKind::Add).collect();
+        assert_eq!(adds[0].text, "alpha");
+        assert_eq!(adds[0].old_no, None);
+        assert_eq!(adds[0].new_no, Some(1));
+        assert_eq!(adds[1].new_no, Some(2));
+        assert!(present_diff(raw).contains("+alpha\n+beta\n"));
     }
 
     #[test]

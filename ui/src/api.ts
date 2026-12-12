@@ -110,10 +110,18 @@ export interface HistoryRow {
   detail: string;
 }
 
+export interface DiffLine {
+  kind: string;
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+}
+
 export interface DiffView {
   binary: boolean;
   text: string;
   hidden: number;
+  lines: DiffLine[];
 }
 
 export interface BranchInfo {

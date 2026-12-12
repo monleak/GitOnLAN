@@ -1,7 +1,8 @@
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import * as api from "./api";
 import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, ShareRow, Snapshot, WorkFile } from "./api";
+import { codeLines, renderCode } from "./codeview";
 
 type Tab = "changes" | "history" | "shares";
 type Notice = { text: string; action: string } | null;
@@ -462,26 +463,31 @@ function tag(status: string) {
 
 function diffPane(title: string, status: string) {
   const pane = el("div", "pane stage-bg");
-  if (title) pane.append(el("div", "file-line", `${status ? statusText(status) : ""}  ${title}`.trim()));
-  const scroll = el("div", "scroll");
+  if (title) pane.append(codeHead(title, status));
+  const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
-  scroll.append(diffBlock());
+  scroll.append(diffBlock(title));
   pane.append(scroll);
   return pane;
 }
 
-function diffBlock() {
+function codeHead(path: string, status: string) {
+  const head = el("div", "code-head");
+  if (status) head.append(tag(status));
+  const name = el("span", "path", path);
+  name.title = path;
+  head.append(name);
+  return head;
+}
+
+function diffBlock(path: string) {
   const diff = ui.diff;
   if (!diff) return el("div", "empty", "");
   if (diff.binary) return el("div", "empty", s()["changes.binary"]);
-  if (!diff.text.trim()) return el("div", "empty", s()["history.diff.empty"]);
-  const node = el("div", "diff");
-  for (const line of diff.text.split("\n")) {
-    const row = el("div", line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("…") ? "hunk" : "ctx", line);
-    node.append(row);
-  }
-  if (diff.hidden > 0) node.append(el("div", "hunk", fmt(s()["changes.diff.more"], [String(diff.hidden)])));
-  return node;
+  const lines = codeLines(diff);
+  if (!lines.some((line) => line.kind !== "gap")) return el("div", "empty", s()["history.diff.empty"]);
+  const more = diff.hidden > 0 ? fmt(s()["changes.diff.more"], [String(diff.hidden)]) : "";
+  return renderCode(lines, path, more);
 }
 
 function splitPanes(left: HTMLElement, right: HTMLElement) {
@@ -595,20 +601,19 @@ function historyView() {
     list.append(button);
   }
   listPane.append(filter, list);
-  const right = el("div", "pane stage-bg");
+  const right = el("div", "pane hist");
   const chosen = ui.history.find((row) => row.oid === ui.commit);
   if (chosen) {
     const message = el("div", "message scroll", chosen.detail);
     message.dataset.scroll = "message";
     right.append(message);
-    const files = el("div", "scroll");
+    const files = el("div", "scroll hist-files");
     files.dataset.scroll = "hfiles";
-    files.style.flex = "none";
-    files.style.maxHeight = "180px";
     if (!ui.histFiles.length) files.append(el("div", "empty", s()["history.no_files"]));
     for (const file of ui.histFiles) {
       const button = el("button", file.path === ui.commitFile ? "row on" : "row");
       button.type = "button";
+      button.title = file.path;
       button.append(el("span", "path", file.path), tag(file.status));
       button.addEventListener("click", () => { void selectHistFile(file); });
       files.append(button);
@@ -616,9 +621,13 @@ function historyView() {
     right.append(files);
   }
   const file = ui.histFiles.find((item) => item.path === ui.commitFile);
-  const diff = diffPane(file?.path || "", file?.status || "");
-  diff.style.flex = "1";
-  right.append(diff);
+  const frame = el("div", "code-frame");
+  if (file) frame.append(codeHead(file.path, file.status));
+  const scroll = el("div", "scroll code-scroll");
+  scroll.dataset.scroll = "diff";
+  scroll.append(diffBlock(file?.path || ""));
+  frame.append(scroll);
+  right.append(frame);
   return splitPanes(listPane, right);
 }
 
@@ -1142,65 +1151,41 @@ async function maybeRename() {
 
 function folderPop(anchor: HTMLElement) {
   const snap = current();
-  popover(anchor, (close) => {
-    const card = el("div");
-    for (const path of snap.recent) {
-      const item = el("button", path === snap.projectPath ? "on" : "");
-      item.type = "button";
-      item.append(el("div", "", path.split(/[\\/]/).filter(Boolean).pop() || path), el("div", "path", path));
-      item.addEventListener("click", () => { close(); void openPath(path); });
-      card.append(item);
-    }
-    const other = el("button", "", s()["project.other"]);
-    other.type = "button";
-    other.addEventListener("click", () => { close(); void pickAndOpen(); });
-    card.append(other);
-    return card;
+  const items: MenuItem[] = snap.recent.map((path) => ({
+    id: path,
+    label: path.split(/[\\/]/).filter(Boolean).pop() || path,
+    detail: path,
+    on: path === snap.projectPath,
+  }));
+  items.push({ id: "::other", label: s()["project.other"] });
+  void askMenu(anchor, items, null, false).then((result) => {
+    if (result.pick === "::other") void pickAndOpen();
+    else if (result.pick) void openPath(result.pick);
   });
 }
 
 function languagePop(anchor: HTMLElement) {
-  popover(anchor, (close) => {
-    const card = el("div");
-    for (const [code, label] of [["vi", "Tiếng Việt"], ["zh-CN", "简体中文"], ["en", "English"]] as const) {
-      const item = el("button", code === ui.snap?.language ? "on" : "", label);
-      item.type = "button";
-      item.addEventListener("click", () => {
-        close();
-        void api.setLanguage(code).then(async (strings) => {
-          if (!ui.snap) return;
-          ui.snap.strings = strings;
-          ui.snap.language = code;
-          render();
-        });
-      });
-      card.append(item);
-    }
-    return card;
+  const items: MenuItem[] = ([["vi", "Tiếng Việt"], ["zh-CN", "简体中文"], ["en", "English"]] as const).map(([id, label]) => ({
+    id,
+    label,
+    on: id === ui.snap?.language,
+  }));
+  void askMenu(anchor, items, null, false).then(async (result) => {
+    if (!result.pick || !ui.snap) return;
+    const strings = await api.setLanguage(result.pick);
+    if (!ui.snap) return;
+    ui.snap.strings = strings;
+    ui.snap.language = result.pick;
+    render();
   });
 }
 
 function authorPop(anchor: HTMLElement) {
   const snap = current();
-  popover(anchor, (close) => {
-    const card = el("div");
-    for (const name of snap.authors) {
-      const item = el("button", name === snap.author ? "on" : "", name);
-      item.type = "button";
-      item.addEventListener("click", () => { close(); void saveAuthor(name); });
-      card.append(item);
-    }
-    const input = document.createElement("input");
-    input.className = "line";
-    input.placeholder = s()["author.placeholder"];
-    input.value = snap.author;
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") { event.preventDefault(); close(); void saveAuthor(input.value); }
-    });
-    input.addEventListener("blur", () => { void saveAuthor(input.value); });
-    card.append(input);
-    setTimeout(() => input.focus(), 0);
-    return card;
+  const items: MenuItem[] = snap.authors.map((name) => ({ id: name, label: name, on: name === snap.author }));
+  void askMenu(anchor, items, { value: snap.author, placeholder: s()["author.placeholder"] }, false).then((result) => {
+    if (result.pick) void saveAuthor(result.pick);
+    else if (result.text.trim()) void saveAuthor(result.text);
   });
 }
 
@@ -1213,63 +1198,302 @@ async function saveAuthor(name: string) {
   render();
 }
 
-function popover(anchor: HTMLElement, build: (close: () => void) => HTMLElement) {
-  const pop = popNode();
-  pop.className = "pop";
-  const close = () => { pop.replaceChildren(); pop.className = ""; };
-  pop.replaceChildren(build(close));
-  const rect = anchor.getBoundingClientRect();
-  pop.style.left = `${Math.min(rect.left, window.innerWidth - 280)}px`;
-  pop.style.top = `${Math.min(rect.bottom + 6, window.innerHeight - 40)}px`;
-  setTimeout(() => {
-    const away = (event: MouseEvent) => {
-      if (!pop.contains(event.target as Node)) {
-        close();
-        document.removeEventListener("mousedown", away);
-      }
-    };
-    document.addEventListener("mousedown", away);
-  }, 0);
+type MenuItem = { id: string; label: string; detail?: string; on?: boolean; disabled?: boolean; title?: string };
+type MenuInput = { value: string; placeholder: string };
+type MenuOutcome = { pick: string; text: string };
+type MenuWork = { x: number; y: number; w: number; h: number };
+type MenuSpec = {
+  token: number;
+  x: number;
+  y: number;
+  top: number;
+  work: MenuWork | null;
+  items: MenuItem[];
+  input: MenuInput | null;
+  narrow: boolean;
+};
+
+const menuNone: MenuOutcome = { pick: "", text: "" };
+let menuReady = false;
+let menuToken = 0;
+let menuQuiet = 0;
+let menuOpen = false;
+let menuPending: { token: number; resolve: (value: MenuOutcome) => void } | null = null;
+
+function menuAt(x: number, y: number, items: MenuItem[]) {
+  return askMenu({ x, y }, items, null, true).then((result) => result.pick);
+}
+
+async function askMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[], input: MenuInput | null, narrow: boolean) {
+  if (!menuReady) await waitMenu();
+  const point = menuReady ? await screenPoint(at) : null;
+  if (!point) return inlineMenu(at, items, input, narrow);
+  const token = ++menuToken;
+  const spec: MenuSpec = { token, ...point, items, input, narrow };
+  menuOpen = true;
+  menuQuiet = Number.POSITIVE_INFINITY;
+  if (menuPending) menuPending.resolve(menuNone);
+  return new Promise<MenuOutcome>((resolve) => {
+    menuPending = { token, resolve };
+    void emitTo("menu", "menu-show", spec);
+  });
+}
+
+function waitMenu() {
+  if (menuReady) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = window.setInterval(() => {
+      if (!menuReady) return;
+      window.clearInterval(timer);
+      resolve();
+    }, 40);
+    window.setTimeout(() => {
+      window.clearInterval(timer);
+      resolve();
+    }, 1200);
+  });
+}
+
+async function screenPoint(at: HTMLElement | { x: number; y: number }) {
+  try {
+    const win = getCurrentWindow();
+    const scale = await win.scaleFactor();
+    const origin = await win.innerPosition();
+    const monitor = await currentMonitor();
+    const work = monitor
+      ? { x: monitor.workArea.position.x, y: monitor.workArea.position.y, w: monitor.workArea.size.width, h: monitor.workArea.size.height }
+      : null;
+    if (at instanceof HTMLElement) {
+      const rect = at.getBoundingClientRect();
+      return { x: origin.x + rect.left * scale, y: origin.y + rect.bottom * scale, top: origin.y + rect.top * scale, work };
+    }
+    return { x: origin.x + at.x * scale, y: origin.y + at.y * scale, top: origin.y + at.y * scale, work };
+  } catch {
+    return null;
+  }
+}
+
+function finishMenu(token: number, outcome: MenuOutcome) {
+  if (!menuPending || menuPending.token !== token) return;
+  const resolve = menuPending.resolve;
+  menuPending = null;
+  menuOpen = false;
+  menuQuiet = Date.now() + 500;
+  resolve(outcome);
 }
 
 function closePop() {
-  const pop = popNode();
-  pop.replaceChildren();
-  pop.className = "";
+  clearPop(popNode());
+  if (menuOpen) {
+    menuOpen = false;
+    menuQuiet = Date.now() + 500;
+    void emitTo("menu", "menu-hide", {});
+  }
+  if (!menuPending) return;
+  const pending = menuPending;
+  menuPending = null;
+  pending.resolve(menuNone);
 }
 
-function menuAt(x: number, y: number, items: { id: string; label: string; disabled?: boolean; title?: string }[]) {
-  return new Promise<string>((resolve) => {
+function inlineMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[], input: MenuInput | null, narrow: boolean) {
+  return new Promise<MenuOutcome>((resolve) => {
     const pop = popNode();
-    pop.className = "pop menu";
-    pop.style.left = `${x}px`;
-    pop.style.top = `${y}px`;
+    clearPop(pop);
     let done = false;
-    const close = (id: string) => {
+    const close = (pick: string, text: string) => {
       if (done) return;
       done = true;
-      pop.replaceChildren();
-      pop.className = "";
-      resolve(id);
+      clearPop(pop);
+      resolve({ pick, text });
     };
-    for (const item of items) {
-      const node = el("button", "", item.label);
-      node.type = "button";
-      node.disabled = Boolean(item.disabled);
-      if (item.title) node.title = item.title;
-      node.addEventListener("click", () => { if (!item.disabled) close(item.id); });
-      pop.append(node);
+    const field = fillPop(pop, items, input, narrow, close);
+    if (at instanceof HTMLElement) placePop(pop, at);
+    else {
+      const width = pop.offsetWidth;
+      const height = pop.offsetHeight;
+      let left = at.x;
+      let top = at.y;
+      if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+      if (top + height > window.innerHeight - 8) top = Math.max(8, at.y - height);
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
     }
+    field?.focus();
     setTimeout(() => {
       const away = (event: MouseEvent) => {
-        if (!pop.contains(event.target as Node)) {
-          document.removeEventListener("mousedown", away);
-          close("");
-        }
+        if (pop.contains(event.target as Node)) return;
+        document.removeEventListener("mousedown", away);
+        const text = field && field.value.trim() && field.value.trim() !== (input?.value ?? "").trim() ? field.value : "";
+        close("", text);
       };
       document.addEventListener("mousedown", away);
     }, 0);
   });
+}
+
+function placePop(pop: HTMLElement, anchor: HTMLElement) {
+  const margin = 8;
+  const gap = 6;
+  const rect = anchor.getBoundingClientRect();
+  pop.style.left = "0px";
+  pop.style.top = "0px";
+  const width = pop.offsetWidth;
+  const height = Math.min(pop.offsetHeight, 320);
+  let left = rect.left;
+  if (left + width > window.innerWidth - margin) left = Math.max(margin, window.innerWidth - margin - width);
+  const below = window.innerHeight - rect.bottom - gap - margin;
+  const above = rect.top - gap - margin;
+  const up = height > below && above > below;
+  const top = up ? Math.max(margin, rect.top - gap - height) : rect.bottom + gap;
+  pop.style.left = `${Math.max(margin, left)}px`;
+  pop.style.top = `${top}px`;
+}
+
+function fillPop(pop: HTMLElement, items: MenuItem[], input: MenuInput | null, narrow: boolean, act: (pick: string, text: string) => void) {
+  pop.className = narrow ? "pop menu" : "pop";
+  pop.replaceChildren();
+  for (const item of items) {
+    const node = el("button", item.on ? "on" : "");
+    node.type = "button";
+    node.disabled = Boolean(item.disabled);
+    if (item.title) node.title = item.title;
+    if (item.detail) node.append(el("div", "", item.label), el("div", "path", item.detail));
+    else node.textContent = item.label;
+    node.addEventListener("click", () => { if (!item.disabled) act(item.id, ""); });
+    pop.append(node);
+  }
+  if (!input) return null;
+  const field = document.createElement("input");
+  field.className = "line";
+  field.placeholder = input.placeholder;
+  field.value = input.value;
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    act("", field.value);
+  });
+  pop.append(field);
+  return field;
+}
+
+function clearPop(pop: HTMLElement) {
+  pop.replaceChildren();
+  pop.className = "";
+  pop.style.left = "";
+  pop.style.top = "";
+  pop.style.maxHeight = "";
+  pop.style.visibility = "";
+}
+
+async function menuHost() {
+  document.documentElement.classList.add("menu-host");
+  const win = getCurrentWindow();
+  let generation = 0;
+  let sent = false;
+  let armed = false;
+  let token = 0;
+  let original = "";
+  const pop = popNode();
+  const finish = async (gen: number, pick: string, text: string) => {
+    if (gen !== generation || sent) return;
+    sent = true;
+    armed = false;
+    await emitTo("main", "menu-result", { token, pick, text });
+    if (gen !== generation) return;
+    await win.hide();
+  };
+  await listen<MenuSpec>("menu-show", (event) => {
+    const gen = ++generation;
+    const spec = event.payload;
+    sent = false;
+    armed = false;
+    token = spec.token;
+    original = spec.input?.value ?? "";
+    const field = fillPop(pop, spec.items, spec.input, spec.narrow, (pick, text) => { void finish(gen, pick, text); });
+    void (async () => {
+      try {
+        const shown = await placeMenu(win, spec, () => gen === generation);
+        if (!shown || gen !== generation) return;
+        await win.setFocus();
+        field?.focus();
+        if (gen === generation) armed = true;
+      } catch {
+        await finish(gen, "", "");
+      }
+    })();
+  });
+  await listen("menu-hide", () => {
+    generation += 1;
+    sent = true;
+    armed = false;
+    void win.hide();
+  });
+  await listen("menu-ping", () => { void emitTo("main", "menu-ready", {}); });
+  await win.onFocusChanged(({ payload }) => {
+    if (payload || !armed) return;
+    const gen = generation;
+    const field = pop.querySelector("input");
+    const text = field && field.value.trim() && field.value.trim() !== original.trim() ? field.value : "";
+    void finish(gen, "", text);
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") void finish(generation, "", "");
+  });
+  await emitTo("main", "menu-ready", {});
+}
+
+async function placeMenu(win: ReturnType<typeof getCurrentWindow>, spec: MenuSpec, current: () => boolean) {
+  const pop = popNode();
+  pop.style.visibility = "hidden";
+  const scale = await win.scaleFactor();
+  const guess = guessMenu(spec);
+  await fitMenu(win, spec, guess.w, guess.h, scale);
+  if (!current()) return false;
+  await win.show();
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  if (!current()) return false;
+  const width = pop.offsetWidth || guess.w;
+  const height = pop.offsetHeight || guess.h;
+  await fitMenu(win, spec, width, height, scale);
+  if (!current()) return false;
+  pop.style.visibility = "";
+  return true;
+}
+
+async function fitMenu(win: ReturnType<typeof getCurrentWindow>, spec: MenuSpec, cardW: number, cardH: number, scale: number) {
+  const padX = 28 * scale;
+  const padTop = 4 * scale;
+  const padBottom = 36 * scale;
+  const gap = 6 * scale;
+  let left = spec.x;
+  let top = spec.y + gap;
+  const physW = cardW * scale;
+  const physH = cardH * scale;
+  const area = spec.work;
+  if (area) {
+    const maxX = area.x + area.w;
+    const maxY = area.y + area.h;
+    if (top + physH > maxY) {
+      const above = spec.top - gap - physH;
+      top = above >= area.y ? above : Math.max(area.y, maxY - physH);
+    }
+    if (left + physW > maxX) left = maxX - physW;
+    if (left < area.x) left = area.x;
+    if (top < area.y) top = area.y;
+  }
+  await win.setSize(new PhysicalSize(Math.ceil(physW + padX * 2), Math.ceil(physH + padTop + padBottom)));
+  await win.setPosition(new PhysicalPosition(Math.round(left - padX), Math.round(top - padTop)));
+}
+
+function guessMenu(spec: MenuSpec) {
+  let width = spec.narrow ? 180 : 220;
+  let height = 12;
+  for (const item of spec.items) {
+    width = Math.max(width, Math.min(420, item.label.length * 8 + (item.detail ? 24 : 20)));
+    height += item.detail ? 52 : 36;
+  }
+  if (spec.input) height += 42;
+  return { w: Math.min(420, width), h: Math.min(320, height) };
 }
 
 function modal(wide: boolean, build: (dialog: HTMLElement, close: (value: string) => void) => void) {
@@ -1461,7 +1685,7 @@ async function pullDialog(preview: Preview | null) {
       const show = async () => {
         if (!shown) return;
         const view = await api.pullDiff(shown.path);
-        diff.replaceChildren(diffFrom(view));
+        diff.replaceChildren(diffFrom(view, shown.path));
       };
       paintFiles();
       void show();
@@ -1503,9 +1727,9 @@ function pullMark(file: PreviewFile) {
   return marks.length ? marks.join(", ") : statusText(file.status);
 }
 
-function diffFrom(view: DiffView) {
+function diffFrom(view: DiffView, path = "") {
   ui.diff = view;
-  return diffBlock();
+  return diffBlock(path);
 }
 
 async function lockDialog(info: { share: string; machine: string; user: string; started: string }, gateId: number | null) {
@@ -1740,6 +1964,18 @@ async function boot() {
     if (foot) foot.textContent = ui.foot;
   });
   const win = getCurrentWindow();
+  await listen<{ token: number; pick: string; text: string }>("menu-result", (event) => {
+    finishMenu(event.payload.token, { pick: event.payload.pick, text: event.payload.text });
+  });
+  await listen("menu-ready", () => { menuReady = true; });
+  const ping = window.setInterval(() => {
+    if (menuReady) {
+      window.clearInterval(ping);
+      return;
+    }
+    void emitTo("menu", "menu-ping", {});
+  }, 200);
+  window.setTimeout(() => window.clearInterval(ping), 5000);
   await win.onMoved(() => scheduleSave());
   await win.onResized(() => {
     scheduleSave();
@@ -1755,7 +1991,7 @@ async function boot() {
     });
   });
   await win.onFocusChanged(({ payload }) => {
-    if (!payload || ui.busy || ui.layers > 0) return;
+    if (!payload || ui.busy || ui.layers > 0 || Date.now() < menuQuiet) return;
     const active = document.activeElement;
     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
     void api.snapshot().then((next) => take(next)).catch((err) => showError(err));
@@ -1777,4 +2013,5 @@ async function boot() {
   }
 }
 
-void boot();
+if (getCurrentWindow().label === "menu") void menuHost();
+else void boot();

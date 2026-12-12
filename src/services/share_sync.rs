@@ -28,13 +28,6 @@ pub fn update_older(ctx: &Ctx, choice: &dyn Fn(&str, &LockInfo) -> LockAction) -
     Ok(PushReport { items })
 }
 
-pub fn older_names(rows: &[ShareSnapshot]) -> Vec<String> {
-    rows.iter()
-        .filter(|row| row.older_than.is_some())
-        .map(|row| row.host.clone())
-        .collect()
-}
-
 fn apply_older(ctx: &Ctx, rows: &mut [ShareSnapshot]) -> Result<(), AppError> {
     let reached: Vec<usize> = rows
         .iter()
