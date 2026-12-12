@@ -213,7 +213,10 @@ button:disabled { cursor: default; opacity: 0.45; }
   max-width: 280px;
 }
 .chip.mono { font-family: var(--mono); font-size: 12px; background: var(--chip); }
+.chip .ico { color: var(--muted); display: grid; flex: none; }
+.chip .ico svg { width: 14px; height: 14px; }
 .chip .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover:not(:disabled) { background: white; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 
 .banner {
@@ -225,7 +228,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   border-bottom: 1px solid var(--tint-line);
   color: var(--accent-ink);
 }
-.banner span { flex: 1; min-width: 0; }
+.banner > span { flex: 1; min-width: 0; }
 .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .split { flex: 1; min-height: 0; display: flex; }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -403,11 +406,20 @@ button.group {
 .author-btn {
   position: relative;
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   text-align: left;
   border: 1px solid var(--line);
   background: white;
   border-radius: 10px;
   padding: 7px 26px 7px 10px;
+  min-height: 36px;
+}
+.author-btn .ico { display: grid; flex: none; color: var(--muted); }
+.author-btn .lbl {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -423,13 +435,16 @@ button.group {
   border-right: 4px solid transparent;
   border-top: 5px solid var(--muted);
 }
-.field label, .hint { color: var(--muted); font-size: 12px; }
+.cap, .hint { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.req { color: #c4232b; margin-left: 3px; font-weight: 700; }
 .field input, .field select, .line {
   border: 1px solid var(--line);
   background: white;
   border-radius: 10px;
   padding: 7px 10px;
+  min-height: 36px;
 }
+.field input, .field select, .search input { width: 100%; }
 .will { display: flex; gap: 12px; align-items: flex-end; }
 .will pre {
   flex: 1;
@@ -443,10 +458,18 @@ button.group {
   white-space: pre-wrap;
   font-family: var(--sans);
 }
-.filter {
-  margin: 10px 12px 0;
-  width: calc(100% - 24px);
+.search { position: relative; margin: 10px 12px 0; }
+.search .ico {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
 }
+.search input { padding-left: 32px; }
 .message {
   margin: 12px;
   max-height: 8.4em;
@@ -466,6 +489,11 @@ button.group {
 .primary, .btn, .ghost {
   border-radius: 12px;
   padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 .primary {
   background: var(--accent);
@@ -474,8 +502,33 @@ button.group {
   box-shadow: var(--shadow);
 }
 .btn { background: white; border: 1px solid var(--line); }
+.btn.danger { color: var(--del-ink); border-color: #ead9d4; }
 .ghost { background: transparent; border: 1px solid var(--line); }
+.primary:hover:not(:disabled) { background: var(--accent-ink); }
+.btn:hover:not(:disabled) { background: var(--chip); }
+.btn.danger:hover:not(:disabled) { background: var(--del); }
 .primary:disabled { box-shadow: none; }
+.has-ico .ico, .author-btn .ico, .search .ico, .chip .ico { display: grid; }
+.has-ico .ico svg, .author-btn .ico svg, .search .ico svg, .pop .drop svg { display: block; width: 16px; height: 16px; }
+.icon-only {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+}
+.icon-only .lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.icon-only:disabled { pointer-events: none; }
+.tip { display: inline-flex; }
 
 .foot {
   font-family: var(--mono);
@@ -528,7 +581,7 @@ td.path { font-family: var(--mono); font-size: 12px; max-width: 280px; }
 .dialog.wide { width: min(980px, 100%); height: min(640px, 100%); }
 .dialog header, .dialog footer { padding: 14px 16px; }
 .dialog header { font-family: var(--display); font-size: 16px; border-bottom: 1px solid var(--line); }
-.dialog footer { display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); }
+.dialog footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .dialog .body { padding: 12px 16px; overflow: auto; min-height: 0; }
 .dialog.wide .body { flex: 1; display: flex; flex-direction: column; }
 .dialog .split { min-height: 0; }

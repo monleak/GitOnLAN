@@ -89,6 +89,8 @@ Space Grotesk cho tên thư mục, tiêu đề nhóm, và số lớn. Inter cho 
 
 Nút chính là nút đặc `#0ea968`, chữ trắng, bo 12px. Nút thường là nền trắng, viền tóc. Nút đang tắt giảm độ đậm, vẫn đọc được.
 
+Nút việc có icon nét 16px, cùng màu chữ, đứng trước nhãn. Nút cạnh ô đường dẫn ổ chung chỉ còn icon: thư mục là chọn thư mục, dấu cộng là thêm, dấu trừ là gỡ. **Kiểm tra lại** và **Xem khoá** cũng chỉ còn icon. Tooltip giữ nguyên chữ của nút. Nút ghi đè và mở khoá dùng màu chữ của dòng mất, không dùng lục.
+
 ## Cửa sổ chính
 
 Một cửa sổ, không viền của Windows. Thanh tác vụ vẫn hiện tiêu đề `GitOnLAN —` cộng tên thư mục chương trình. Chưa có thư mục thì tiêu đề là `GitOnLAN`. Trong trang, mép phải của thanh trên có ba nút thu nhỏ, phóng, và đóng.
@@ -104,7 +106,7 @@ Cỡ, vị trí, và vạch chia ghi trong `data\settings.json`. Không ghi regi
 Vạch chia danh sách và diff kéo được. Mỗi bên có bề rộng tối thiểu, nên không kéo tới mức một bên mất hẳn. Vị trí lưu theo tỉ lệ, mặc định danh sách một phần ba. Bấm đúp vạch chia thì về mặc định.
 
 ```text
-┌────┬ QuanLy                         [main] [Lấy về ↓2] [Đẩy ↑1]  — □ × ┐
+┌────┬ QuanLy                         [main] [↓ Lấy về 2] [↑ Đẩy 1]  — □ × ┐
 │ dấu│ D:\ChuongTrinh\QuanLy                                              │
 │    ├ Dải trạng thái ───────────────────────────────────────────────────┤
 │ sửa│                                                                    │
@@ -131,13 +133,13 @@ Kéo cửa sổ bằng thanh trên, trừ các nút. Danh sách và diff không 
 Một hàng dính trên vùng chính, viền tóc phía dưới. Từ trái:
 
 - **Thư mục chương trình.** Dòng trên là tên thư mục, Space Grotesk khoảng 15px. Dòng dưới là đường dẫn, JetBrains Mono, chữ phụ, cắt giữa bằng dấu lửng khi hẹp. Tooltip là cả đường dẫn. Bấm mở một thẻ: các thư mục đã mở gần đây, thư mục đang mở có dấu chọn, rồi **Chọn thư mục khác…**. Chọn một mục là đổi sang thư mục đó. Danh sách file, lịch sử, nhánh, và danh sách ổ chung tải lại theo `.git` và `.gitonlan` của thư mục mới.
-- **Nhánh.** Chip mono hiện tên nhánh đang đứng. Bấm mở hộp thoại nhánh.
-- **Lấy về**, kèm số commit trên ổ mà máy này chưa có: `Lấy về ↓2`.
-- **Đẩy**, kèm số commit của máy này chưa lên đủ các ổ: `Đẩy ↑1`.
+- **Nhánh.** Chip mono, icon nhánh, hiện tên nhánh đang đứng. Bấm mở hộp thoại nhánh.
+- **Lấy về**, icon mũi tên xuống, kèm số commit trên ổ mà máy này chưa có: `Lấy về 2`.
+- **Đẩy**, icon mũi tên lên, kèm số commit của máy này chưa lên đủ các ổ: `Đẩy 1`.
 
 **Ngôn ngữ** nằm ở đáy ray. Bấm mở ba mục: Tiếng Việt, 简体中文, English. Đổi là đổi chữ trên cửa sổ đang mở, kể cả hộp thoại đang mở. Đường dẫn, tên file, tên người, tên nhánh, và message cũ giữ nguyên.
 
-Số bằng 0 thì nút chỉ có chữ. Hai số do app tự đọc các ổ khi mở, khi quay về cửa sổ, và vài phút một lần. Tooltip của hai nút ghi giờ đọc gần nhất. Chưa đọc được ổ nào thì không hiện số, không bịa số 0.
+Số bằng 0 thì không hiện số, icon và chữ vẫn ở trên nút. Hai số do app tự đọc các ổ khi mở, khi quay về cửa sổ, và vài phút một lần. Tooltip của hai nút ghi giờ đọc gần nhất. Chưa đọc được ổ nào thì không hiện số, không bịa số 0.
 
 **Gửi** không nằm trên thanh. Nó nằm trong form tab Đang sửa, vì phải có loại và tóm tắt.
 
@@ -215,9 +217,9 @@ Form là một thẻ trắng, bo 12px, viền tóc, dính dưới tab Đang sử
 | Đã sửa gì | Một dòng | Không |
 | Lý do | Một dòng | Không |
 
-Loại không có mục trống. Bốn nhãn loại đổi theo ngôn ngữ đang chọn. Câu lưu vào lịch sử dùng ngôn ngữ lúc bấm gửi.
+Loại không có mục trống. Bốn nhãn loại đổi theo ngôn ngữ đang chọn. Câu lưu vào lịch sử dùng ngôn ngữ lúc bấm gửi. Nhãn ô bắt buộc có dấu `*` đỏ ngay sau chữ: Loại, Tóm tắt, Người sửa. Ba ô kia không có dấu này.
 
-Cạnh ô **Tóm tắt** là nút **Người sửa**, hiện tên đang chọn. Bấm mở một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10. Danh sách cuộn. Ô gõ tên mới nằm dưới danh sách và luôn hiện. Bấm một tên là chọn tên đó. Mỗi dòng có nút gỡ. Gỡ thì dòng dưới lên thế chỗ, thẻ không đổi vị trí, và thẻ vẫn mở. Enter trong ô gõ thì thêm và chọn tên đó. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút gửi tắt, dải trạng thái nói cần có người sửa. Màn chưa có lịch sử cũng có nút này, vì commit đầu cần tên.
+Cạnh ô **Tóm tắt** là nút **Người sửa**, có icon người và hiện tên đang chọn. Nhãn có dấu `*` đỏ. Bấm mở một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10. Danh sách cuộn. Ô gõ tên mới nằm dưới danh sách và luôn hiện. Bấm một tên là chọn tên đó. Mỗi dòng có nút gỡ. Gỡ thì dòng dưới lên thế chỗ, thẻ không đổi vị trí, và thẻ vẫn mở. Enter trong ô gõ thì thêm và chọn tên đó. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút gửi tắt, dải trạng thái nói cần có người sửa. Màn chưa có lịch sử cũng có nút này, vì commit đầu cần tên.
 
 Dưới form, ô chỉ đọc nhãn **Sẽ ghi**, cao ba dòng. Nội dung là message ghép sẵn, ô trống thì không có dòng đó. Để người dùng thấy câu sẽ nằm trong lịch sử trước khi gửi.
 
@@ -292,7 +294,7 @@ Các app kia chỉ có danh sách remote với URL và nút fetch. Ở đây m�
 Danh sách ổ là của thư mục chương trình đang mở, đọc từ `.gitonlan` trong thư mục đó. Đổi thư mục thì bảng đổi theo.
 
 ```text
-[ \\MAY-1\dev\quan-ly.git                    ] [Chọn thư mục] [Thêm]
+[ \\MAY-1\dev\quan-ly.git                    ] [thư mục] [+]
 
 Ổ            Kết nối    Quan hệ                            Lần đẩy vừa rồi     Khoá   Commit trên ổ
 \\MAY-1\...  Tới được   Khớp, cũ hơn MAY-2                 Đã đẩy              —      8ce8260 [Sửa lỗi] Sửa…  Văn A  10/12
@@ -345,7 +347,7 @@ Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đa
 
 Màn này thay ba tab khi chưa chọn thư mục, khi thư mục đang mở chưa có `.git`, hoặc khi `.git` chưa có commit nào. Ngôn ngữ vẫn ở ray. Người sửa nằm trên màn này, vì commit đầu cần tên. **Lấy về**, **Đẩy**, và **Nhánh** tắt.
 
-Từ trên xuống: ô đường dẫn và nút **Chọn thư mục**, danh sách ổ chung với ô UNC, **Chọn thư mục**, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút một câu. **Chọn thư mục** cạnh ô UNC mở hộp thư mục của Windows, mặc định ở mục Mạng.
+Từ trên xuống: đường dẫn thư mục chương trình và nút **Chọn thư mục**, danh sách ổ chung với ô UNC và ba nút icon **Chọn thư mục**, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút việc một câu. **Chọn thư mục** cạnh ô UNC mở hộp thư mục của Windows, mặc định ở mục Mạng.
 
 Danh sách ổ chung là của thư mục đang chọn. Chọn thư mục xong, app đọc `.gitonlan` trong đó và hiện ngay các ổ đã khai, nếu có. Thêm hay gỡ một ổ thì ghi thẳng vào `.gitonlan` của thư mục đó. Chưa chọn thư mục thì phần danh sách ổ tắt.
 
@@ -506,7 +508,7 @@ Bảng commit sẽ rời nhánh: câu mô tả, tên người, lúc. Rồi nút 
 
 Một câu trên cùng: nhánh là chỗ thử trên máy này, ổ chung chỉ nhận `main`.
 
-Ô tên ở trên, bảng nhánh đang có ở dưới. Nhánh hiện tại được đánh dấu.
+Ô **Tên nhánh** ở trên, nhãn có dấu `*` đỏ. Trống thì ba nút việc tắt. Bảng nhánh đang có ở dưới. Nhánh hiện tại được đánh dấu.
 
 - **Tạo và chuyển.** Tên không dịch, lưu đúng chữ đã gõ. Trống thì nút tắt.
 - **Chuyển.** Git từ chối vì sẽ đè file đang sửa thì hiện câu theo ngôn ngữ đang chọn, nhánh không đổi.

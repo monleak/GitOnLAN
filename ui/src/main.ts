@@ -356,7 +356,7 @@ function header(snap: Snapshot) {
 function branchChip(snap: Snapshot) {
   const button = el("button", "chip mono");
   button.type = "button";
-  button.append(el("span", "label", snap.repo.branch || s()["toolbar.branch"]));
+  button.append(chipIcon("branch"), el("span", "label", snap.repo.branch || s()["toolbar.branch"]));
   button.disabled = ui.busy || !snap.repo.hasCommit || snap.repo.foreign;
   button.addEventListener("click", () => { void branchDialog(); });
   return button;
@@ -369,6 +369,7 @@ function countChip(kind: "pull" | "push", snap: Snapshot) {
     : s()[kind === "pull" ? "toolbar.pull" : "toolbar.push"];
   const button = el("button", "chip mono");
   button.type = "button";
+  button.append(chipIcon(kind === "pull" ? "down" : "up"));
   if (count && count > 0) button.append(el("span", "dot"));
   button.append(el("span", "label", text));
   const enabled = onMain(snap) && snap.shares.length > 0 && !ui.busy;
@@ -449,7 +450,8 @@ function bannerBar(note: { text: string; action: string }) {
     : note.action === "rename" ? s()["status.rename_main"]
     : note.action === "pull" ? s()["status.view_new"]
     : note.action === "shares" ? s()["status.view_shares"] : "";
-  if (label) node.append(button("btn", label, () => { void bannerAct(note.action); }));
+  const icon: Glyph = note.action === "conflicts" ? "merge" : note.action === "rename" ? "pencil" : note.action === "pull" ? "down" : "drive";
+  if (label) node.append(button("btn", label, () => { void bannerAct(note.action); }, false, icon));
   return node;
 }
 
@@ -569,17 +571,17 @@ function composer(snap: Snapshot) {
   const node = el("form", "composer");
   const locked = Boolean(snap.repo.conflict) || snap.repo.foreign;
   const fields = el("div", "fields");
-  fields.append(selectField(), textField("summary", s()["form.summary"], ui.form.summary, "grow", (value) => { ui.form.summary = value; }), authorField(snap), textField("part", s()["form.part"], ui.form.part, "", (value) => { ui.form.part = value; }), textField("changed", s()["form.changed"], ui.form.changed, "", (value) => { ui.form.changed = value; }), textField("reason", s()["form.reason"], ui.form.reason, "", (value) => { ui.form.reason = value; }));
+  fields.append(selectField(), textField("summary", s()["form.summary"], ui.form.summary, "grow", (value) => { ui.form.summary = value; }, true), authorField(snap), textField("part", s()["form.part"], ui.form.part, "", (value) => { ui.form.part = value; }), textField("changed", s()["form.changed"], ui.form.changed, "", (value) => { ui.form.changed = value; }), textField("reason", s()["form.reason"], ui.form.reason, "", (value) => { ui.form.reason = value; }));
   const will = el("div", "will");
   const pre = el("pre", "", compose());
-  const send = button("primary", sendLabel(snap), () => { void guard(() => doSend()); }, !canSend(snap));
+  const send = button("primary", sendLabel(snap), () => { void guard(() => doSend()); }, !canSend(snap), sendIcon(snap));
   send.dataset.send = "1";
   will.append(pre, send);
   node.append(el("div", "hint", s()["form.preview"]), fields, will);
   if (locked) {
-    for (const child of node.children) {
+    for (const child of Array.from(node.children)) {
       if (child.classList.contains("fields")) {
-        for (const field of child.children) {
+        for (const field of Array.from(child.children)) {
           if (!field.classList.contains("author")) (field as HTMLElement).style.opacity = "0.55";
         }
       } else (child as HTMLElement).style.opacity = "0.55";
@@ -602,17 +604,19 @@ function composer(snap: Snapshot) {
   });
   node.addEventListener("input", () => {
     pre.textContent = compose();
-    send.disabled = !canSend(current());
-    send.textContent = sendLabel(current());
+    const next = current();
+    send.disabled = !canSend(next);
+    setBtnText(send, sendLabel(next), sendIcon(next));
   });
   return node;
 }
 
 function selectField() {
   const wrap = el("label", "field");
-  wrap.append(el("span", "", s()["form.type"]));
+  wrap.append(caption(s()["form.type"], true));
   const select = document.createElement("select");
   select.dataset.focus = "kind";
+  select.setAttribute("aria-required", "true");
   for (const [value, key] of [["feature", "form.type.feature"], ["fix", "form.type.fix"], ["ui", "form.type.ui"], ["other", "form.type.other"]] as const) {
     const option = el("option", "", s()[key]);
     option.value = value;
@@ -626,21 +630,26 @@ function selectField() {
 
 function authorField(snap: Snapshot) {
   const wrap = el("div", "field author");
-  wrap.append(el("span", "", s()["form.author"]));
-  const open = el("button", snap.author ? "author-btn" : "author-btn empty", snap.author || s()["author.placeholder"]);
+  wrap.append(caption(s()["form.author"], true));
+  const open = el("button", snap.author ? "author-btn" : "author-btn empty");
   open.type = "button";
+  open.setAttribute("aria-required", "true");
+  const mark = el("span", "ico");
+  mark.innerHTML = glyph("user");
+  open.append(mark, el("span", "lbl", snap.author || s()["author.placeholder"]));
   open.disabled = ui.busy;
   open.addEventListener("click", () => authorPop(open));
   wrap.append(open);
   return wrap;
 }
 
-function textField(id: string, label: string, value: string, className: string, set: (value: string) => void) {
+function textField(id: string, label: string, value: string, className: string, set: (value: string) => void, required = false) {
   const wrap = el("label", `field ${className}`.trim());
-  wrap.append(el("span", "", label));
+  wrap.append(caption(label, required));
   const input = document.createElement("input");
   input.dataset.focus = id;
   input.value = value;
+  if (required) input.setAttribute("aria-required", "true");
   input.addEventListener("input", () => set(input.value));
   wrap.append(input);
   return wrap;
@@ -649,12 +658,17 @@ function textField(id: string, label: string, value: string, className: string, 
 function historyView() {
   const rows = ui.history.filter((row) => matchHistory(row, ui.filter));
   const listPane = el("div", "pane");
+  const search = el("label", "search");
+  const mark = el("span", "ico");
+  mark.innerHTML = glyph("search");
   const filter = document.createElement("input");
-  filter.className = "line filter";
+  filter.className = "line";
   filter.placeholder = s()["history.filter"];
+  filter.setAttribute("aria-label", s()["history.filter"]);
   filter.dataset.focus = "filter";
   filter.value = ui.filter;
   filter.addEventListener("input", () => { ui.filter = filter.value; render(); });
+  search.append(mark, filter);
   const list = el("div", "scroll");
   list.dataset.scroll = "history";
   if (!rows.length) list.append(el("div", "empty", ui.filter ? s()["history.filter.empty"] : s()["history.empty"]));
@@ -666,7 +680,7 @@ function historyView() {
     button.addEventListener("contextmenu", (event) => { event.preventDefault(); void commitMenu(event.clientX, event.clientY, row); });
     list.append(button);
   }
-  listPane.append(filter, list);
+  listPane.append(search, list);
   const right = el("div", "pane hist");
   const chosen = ui.history.find((row) => row.oid === ui.commit);
   if (chosen) {
@@ -712,8 +726,8 @@ function sharesView(snap: Snapshot) {
   input.dataset.focus = "share-input";
   line.append(
     input,
-    button("btn", s()["shares.pick"], () => { void guard(pickShare); }, ui.busy || !snap.bound),
-    button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound),
+    iconBtn(s()["shares.pick"], "folder", () => { void guard(pickShare); }, ui.busy || !snap.bound),
+    iconBtn(s()["common.add"], "plus", () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound),
   );
   const tableWrap = el("div", "scroll");
   tableWrap.dataset.scroll = "shares";
@@ -750,23 +764,23 @@ function shareActions(snap: Snapshot) {
   const older = snap.rows.some((item) => item.olderThan);
   const node = el("div", "actions");
   node.append(
-    button("btn", s()["shares.refresh"], () => { void guard(refreshProbe); }, ui.busy),
-    button("btn", slot.label, () => { void guard(() => runSlot(slot.run, row)); }, !slot.enabled),
-    button("btn", s()["shares.update_old"], () => { void guard(updateOlder); }, ui.busy || !older || !onMain(snap)),
-    button("btn", s()["shares.view_lock"], () => { if (row) void viewLock(row); }, !row?.lockMachine),
+    iconBtn(s()["shares.refresh"], "refresh", () => { void guard(refreshProbe); }, ui.busy),
+    button("btn", slot.label, () => { void guard(() => runSlot(slot.run, row)); }, !slot.enabled, slot.icon),
+    button("btn", s()["shares.update_old"], () => { void guard(updateOlder); }, ui.busy || !older || !onMain(snap), "up"),
+    iconBtn(s()["shares.view_lock"], "lock", () => { if (row) void viewLock(row); }, !row?.lockMachine),
     el("div", "spacer"),
-    button("btn", s()["shares.remove"], () => { void guard(() => removeShare(row)); }, ui.busy || !row),
-    button("btn", s()["shares.overwrite"], () => { void guard(() => overwrite(row)); }, ui.busy || row?.relation !== "diverged" || !onMain(snap)),
+    button("btn", s()["shares.remove"], () => { void guard(() => removeShare(row)); }, ui.busy || !row, "minus"),
+    button("btn danger", s()["shares.overwrite"], () => { void guard(() => overwrite(row)); }, ui.busy || row?.relation !== "diverged" || !onMain(snap), "alert"),
   );
   return node;
 }
 
-function slotAction(snap: Snapshot, row: ShareRow | undefined) {
-  if (!row) return { label: s()["shares.pull_this"], enabled: false, run: "" };
-  if (row.relation === "empty") return { label: s()["shares.create_here"], enabled: onMain(snap) && !ui.busy, run: "seed" };
-  if (row.relation === "unrelated") return { label: s()["shares.attach_here"], enabled: onMain(snap) && !ui.busy, run: "attach" };
-  if (row.relation === "newer" || row.relation === "diverged") return { label: s()["shares.pull_this"], enabled: onMain(snap) && !ui.busy, run: "pull" };
-  return { label: s()["shares.pull_this"], enabled: false, run: "" };
+function slotAction(snap: Snapshot, row: ShareRow | undefined): { label: string; enabled: boolean; run: string; icon: Glyph } {
+  if (!row) return { label: s()["shares.pull_this"], enabled: false, run: "", icon: "down" };
+  if (row.relation === "empty") return { label: s()["shares.create_here"], enabled: onMain(snap) && !ui.busy, run: "seed", icon: "plus" };
+  if (row.relation === "unrelated") return { label: s()["shares.attach_here"], enabled: onMain(snap) && !ui.busy, run: "attach", icon: "link" };
+  if (row.relation === "newer" || row.relation === "diverged") return { label: s()["shares.pull_this"], enabled: onMain(snap) && !ui.busy, run: "pull", icon: "down" };
+  return { label: s()["shares.pull_this"], enabled: false, run: "", icon: "down" };
 }
 
 function welcome(snap: Snapshot) {
@@ -774,7 +788,7 @@ function welcome(snap: Snapshot) {
   node.append(el("h1", "", s()["app.title"]));
   if (snap.missing) node.append(el("p", "note", s()["welcome.missing"]));
   const line = el("div", "share-line");
-  line.append(el("code", "", snap.projectPath || s()["welcome.need_folder"]), button("btn", s()["welcome.pick"], () => { void pickAndOpen(); }, ui.busy));
+  line.append(el("code", "", snap.projectPath || s()["welcome.need_folder"]), button("btn", s()["welcome.pick"], () => { void pickAndOpen(); }, ui.busy, "folder"));
   node.append(line);
   const shares = el("div", "share-line");
   const input = document.createElement("input");
@@ -783,9 +797,9 @@ function welcome(snap: Snapshot) {
   input.disabled = !snap.bound;
   shares.append(
     input,
-    button("btn", s()["shares.pick"], () => { void guard(pickShare); }, !snap.bound || ui.busy),
-    button("btn", s()["common.add"], () => { void guard(() => addShare(input.value)); }, !snap.bound || ui.busy),
-    button("btn", s()["common.remove"], () => { void guard(() => removeShare(shareRows(snap).find((row) => row.url === ui.share) || plainRow(ui.share))); }, !snap.bound || ui.busy || !ui.share),
+    iconBtn(s()["shares.pick"], "folder", () => { void guard(pickShare); }, !snap.bound || ui.busy),
+    iconBtn(s()["common.add"], "plus", () => { void guard(() => addShare(input.value)); }, !snap.bound || ui.busy),
+    iconBtn(s()["common.remove"], "minus", () => { void guard(() => removeShare(shareRows(snap).find((row) => row.url === ui.share) || plainRow(ui.share))); }, !snap.bound || ui.busy || !ui.share),
   );
   node.append(shares);
   const list = el("div");
@@ -798,7 +812,7 @@ function welcome(snap: Snapshot) {
   }
   node.append(list, authorField(snap));
   const pair = el("div", "pair");
-  pair.append(actionCard(s()["welcome.create"], s()["welcome.create.help"], () => { void guard(createFirst); }), actionCard(s()["welcome.attach"], s()["welcome.attach.help"], () => { void guard(() => startAttach("")); }));
+  pair.append(actionCard(s()["welcome.create"], s()["welcome.create.help"], "plus", () => { void guard(createFirst); }), actionCard(s()["welcome.attach"], s()["welcome.attach.help"], "link", () => { void guard(() => startAttach("")); }));
   node.append(pair);
   return node;
 }
@@ -808,18 +822,101 @@ function plainRow(url: string): ShareRow | undefined {
   return { url, host: url, reachable: false, relation: "", olderThan: "", lockMachine: "", lockUser: "", lockStarted: "", summary: "", author: "", when: "", oid: "" };
 }
 
-function actionCard(title: string, help: string, on: () => void) {
+function actionCard(title: string, help: string, icon: Glyph, on: () => void) {
   const node = el("article");
-  node.append(button("primary", title, on, ui.busy || !ui.snap?.bound), el("p", "note", help));
+  node.append(button("primary", title, on, ui.busy || !ui.snap?.bound, icon), el("p", "note", help));
   return node;
 }
 
-function button(className: string, text: string, on: () => void, disabled = false) {
-  const node = el("button", className, text);
+type Glyph = "folder" | "plus" | "minus" | "refresh" | "down" | "up" | "lock" | "unlock" | "alert" | "branch" | "check" | "x" | "user" | "link" | "search" | "info" | "clock" | "pencil" | "merge" | "switch" | "drive" | "save" | "skip" | "monitor" | "undo";
+
+function caption(text: string, required = false) {
+  const node = el("span", "cap", text);
+  if (!required) return node;
+  const mark = el("span", "req", "*");
+  mark.setAttribute("aria-hidden", "true");
+  node.append(mark);
+  return node;
+}
+
+function glyph(name: Glyph) {
+  const paths: Record<Glyph, string> = {
+    folder: `<path d="M3.5 8.2V7A1.5 1.5 0 0 1 5 5.5h3.8l1.8 1.8H19A1.5 1.5 0 0 1 20.5 8.8v8.7A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5z"/>`,
+    plus: `<circle cx="12" cy="12" r="7.5"/><path d="M12 8.5v7M8.5 12h7"/>`,
+    minus: `<circle cx="12" cy="12" r="7.5"/><path d="M8.5 12h7"/>`,
+    refresh: `<path d="M19.5 12a7.5 7.5 0 1 1-2-5.1"/><path d="M19.5 4.5V9H15"/>`,
+    down: `<path d="M12 4.5v10"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>`,
+    up: `<path d="M12 19.5V9.5"/><path d="m7.5 13 4.5-4.5 4.5 4.5"/><path d="M5 4.5h14"/>`,
+    lock: `<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`,
+    unlock: `<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 7.4-2"/>`,
+    alert: `<path d="m12 4.2-8.2 14.8h16.4z"/><path d="M12 9.5v4.5"/><path d="M12 16.8h.01"/>`,
+    branch: `<circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="8" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h4.2A2.6 2.6 0 0 1 15.5 8.6"/>`,
+    check: `<path d="m4.8 12.4 5 5 9.4-11"/>`,
+    x: `<path d="M6 6l12 12M18 6 6 18"/>`,
+    user: `<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.2c1.3-3.1 3.5-4.6 6.5-4.6s5.2 1.5 6.5 4.6"/>`,
+    link: `<path d="M9.5 14.5H8a3.5 3.5 0 1 1 0-7h2"/><path d="M14.5 9.5H16a3.5 3.5 0 1 1 0 7h-2"/><path d="M8.5 12h7"/>`,
+    search: `<circle cx="11" cy="11" r="6"/><path d="m15.8 15.8 4.2 4.2"/>`,
+    info: `<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>`,
+    clock: `<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l2.5 1.5"/>`,
+    pencil: `<path d="m13.5 6.2 4.3 4.3L8.2 20H4v-4.2z"/><path d="m12.2 7.5 4.3 4.3"/>`,
+    merge: `<circle cx="7" cy="5.5" r="2.1"/><circle cx="7" cy="18.5" r="2.1"/><circle cx="17" cy="18.5" r="2.1"/><path d="M7 7.6v8.8M17 16.4V12a5 5 0 0 0-5-5H9.2"/>`,
+    switch: `<path d="M4.5 12h13"/><path d="m13 7.5 5 4.5-5 4.5"/>`,
+    drive: `<rect x="3.5" y="5" width="17" height="5.5" rx="1"/><rect x="3.5" y="13.5" width="17" height="5.5" rx="1"/><path d="M7 7.8h.01M7 16.3h.01"/>`,
+    save: `<path d="M5 4.5h10.5L19.5 8.5V19.5H5z"/><path d="M8 4.5V9h6.5"/><path d="M8 19.5v-5.5h8V19.5"/>`,
+    skip: `<path d="M6 6v12"/><path d="m10 6 8 6-8 6z"/>`,
+    monitor: `<rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M8 19.5h8M12 15.5v4"/>`,
+    undo: `<path d="M3.5 7.5v6h6"/><path d="M4.2 13A8 8 0 1 0 6.2 6.2"/>`,
+  };
+  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+}
+
+function chipIcon(name: Glyph) {
+  const mark = el("span", "ico");
+  mark.innerHTML = glyph(name);
+  return mark;
+}
+
+function sendIcon(snap: Snapshot): Glyph {
+  return snap.repo.branch && snap.repo.branch !== "main" ? "save" : "up";
+}
+
+function button(className: string, text: string, on: () => void, disabled = false, icon?: Glyph) {
+  const node = el("button", className);
   node.type = "button";
   node.disabled = disabled;
+  const only = className.split(/\s+/).includes("icon-only");
+  if (icon) {
+    node.classList.add("has-ico");
+    const mark = el("span", "ico");
+    mark.innerHTML = glyph(icon);
+    node.append(mark);
+  }
+  node.append(el("span", "lbl", text));
+  if (only) {
+    node.title = text;
+    node.setAttribute("aria-label", text);
+  }
   node.addEventListener("click", (event) => { event.preventDefault(); on(); });
   return node;
+}
+
+function iconBtn(text: string, icon: Glyph, on: () => void, disabled = false) {
+  const wrap = el("span", "tip");
+  wrap.title = text;
+  wrap.append(button("btn icon-only", text, on, disabled, icon));
+  return wrap;
+}
+
+function setBtnText(node: HTMLButtonElement, text: string, icon?: Glyph) {
+  const label = node.querySelector(".lbl");
+  if (label) label.textContent = text;
+  if (node.classList.contains("icon-only")) {
+    node.title = text;
+    node.setAttribute("aria-label", text);
+  }
+  if (!icon) return;
+  const holder = node.querySelector(".ico");
+  if (holder) holder.innerHTML = glyph(icon);
 }
 
 function iconFile() {
@@ -996,7 +1093,7 @@ async function addShare(raw: string) {
 
 async function removeShare(row: ShareRow | undefined) {
   if (!row) return;
-  const yes = await ask(fmt(s()["shares.remove.ask"], [row.url]), s()["shares.remove"], s()["common.cancel"], false, false);
+  const yes = await ask(fmt(s()["shares.remove.ask"], [row.url]), s()["shares.remove"], s()["common.cancel"], false, false, "minus");
   if (!yes) return;
   await api.removeShare(row.url);
   if (ui.share === row.url) ui.share = "";
@@ -1011,7 +1108,7 @@ async function runSlot(run: string, row: ShareRow | undefined) {
 }
 
 async function seed(row: ShareRow) {
-  const yes = await ask(fmt(s()["shares.create.ask"], [row.url]), s()["shares.create_here"], s()["common.cancel"], false, false);
+  const yes = await ask(fmt(s()["shares.create.ask"], [row.url]), s()["shares.create_here"], s()["common.cancel"], false, false, "plus");
   if (!yes) return;
   const outcomes = await runBusy(fmt(s()["foot.pushing"], [row.host]), () => api.seedShare(row.url));
   await take(await api.snapshot());
@@ -1022,7 +1119,7 @@ async function seed(row: ShareRow) {
 
 async function updateOlder() {
   const names = current().rows.filter((row) => row.olderThan).map((row) => row.host);
-  const yes = await ask(fmt(s()["shares.update.ask"], [names.join("\n")]), s()["shares.update_old"], s()["common.cancel"], false, false);
+  const yes = await ask(fmt(s()["shares.update.ask"], [names.join("\n")]), s()["shares.update_old"], s()["common.cancel"], false, false, "up");
   if (!yes) return;
   const result = await runBusy(s()["foot.updating"], () => api.updateOlder());
   await take(await api.snapshot());
@@ -1040,13 +1137,13 @@ async function overwrite(row: ShareRow | undefined) {
       body.append(el("p", "", s()["overwrite.explain"]));
       for (const commit of plan.commits) body.append(el("div", "commit", `${commit.subject}\n${commit.author} · ${commit.when}`));
       dialog.append(body, dialogFooter([
-        button("btn", s()["common.cancel"], () => close("cancel")),
-        button("btn", s()["overwrite.do"], () => close("ok")),
+        button("btn", s()["common.cancel"], () => close("cancel"), false, "x"),
+        button("btn danger", s()["overwrite.do"], () => close("ok"), false, "alert"),
       ]));
       focusLater(dialog.querySelectorAll("button")[0] as HTMLButtonElement);
     });
     if (choice !== "ok") return;
-    const again = await ask(fmt(s()["overwrite.confirm"], [plan.host]), s()["overwrite.do"], s()["common.cancel"], false, false);
+    const again = await ask(fmt(s()["overwrite.confirm"], [plan.host]), s()["overwrite.do"], s()["common.cancel"], false, false, "alert");
     if (!again) return;
     try {
       await runBusy(s()["shares.overwrite"], () => api.runOverwrite());
@@ -1111,7 +1208,7 @@ async function fileMenu(x: number, y: number, file: WorkFile) {
     await api.setLocalOnly(file.path, !file.localOnly);
     await take(await api.snapshot());
   } else if (id === "discard") {
-    const yes = await ask(s()["changes.discard.ask"], s()["changes.menu.discard"], s()["common.cancel"], false, false);
+    const yes = await ask(s()["changes.discard.ask"], s()["changes.menu.discard"], s()["common.cancel"], false, false, "undo");
     if (!yes) return;
     await guard(async () => {
       await api.discardFile(file.path);
@@ -1128,7 +1225,7 @@ async function commitMenu(x: number, y: number, row: api.HistoryRow) {
     title: row.merge ? s()["history.revert.no"] : "",
   }]);
   if (id !== "revert") return;
-  const yes = await ask(s()["history.revert.ask"], s()["history.menu.revert"], s()["common.cancel"], false, false);
+  const yes = await ask(s()["history.revert.ask"], s()["history.menu.revert"], s()["common.cancel"], false, false, "undo");
   if (!yes) return;
   await guard(async () => {
     const subject = await runBusy(s()["history.menu.revert"], () => api.revertCommit(row.oid));
@@ -1162,7 +1259,7 @@ async function openConflicts() {
 
 async function renameNow() {
   const snap = current();
-  const yes = await ask(fmt(s()["branch.rename.ask"], [snap.repo.branch]), s()["branch.rename.do"], s()["branch.rename.later"], true, true);
+  const yes = await ask(fmt(s()["branch.rename.ask"], [snap.repo.branch]), s()["branch.rename.do"], s()["branch.rename.later"], true, true, "pencil", "clock");
   if (!yes) return;
   await guard(async () => {
     await runBusy(s()["status.rename_main"], () => api.renameMain());
@@ -1183,7 +1280,7 @@ async function openPath(path: string) {
     return;
   }
   if (opened.kind === "nested") {
-    const yes = await ask(fmt(s()["open.root.ask"], [opened.root]), s()["open.root.do"], s()["common.cancel"], true, true);
+    const yes = await ask(fmt(s()["open.root.ask"], [opened.root]), s()["open.root.do"], s()["common.cancel"], true, true, "folder");
     if (yes) await openPath(opened.root);
     return;
   }
@@ -1214,7 +1311,7 @@ async function maybePrompt() {
   }
   if (snap.prompt === "nested") {
     ui.promptHandled = true;
-    const yes = await ask(fmt(s()["open.root.ask"], [snap.promptRoot]), s()["open.root.do"], s()["common.cancel"], true, true);
+    const yes = await ask(fmt(s()["open.root.ask"], [snap.promptRoot]), s()["open.root.do"], s()["common.cancel"], true, true, "folder");
     await api.dismissPrompt();
     if (yes) await openPath(snap.promptRoot);
     return;
@@ -1481,7 +1578,8 @@ function fillPop(pop: HTMLElement, items: MenuItem[], input: MenuInput | null, n
       name.disabled = Boolean(item.disabled);
       if (item.title) name.title = item.title;
       name.addEventListener("click", () => { if (!item.disabled) act(item.id, ""); });
-      const remove = el("button", "drop", "×");
+      const remove = el("button", "drop");
+      remove.innerHTML = glyph("x");
       remove.type = "button";
       remove.title = item.drop;
       remove.setAttribute("aria-label", item.drop);
@@ -1701,9 +1799,9 @@ function alert(text: string, detail = "") {
     if (detail) {
       const box = el("pre", "detail", detail);
       box.hidden = true;
-      body.append(button("btn", s()["common.details"], () => { box.hidden = !box.hidden; }), box);
+      body.append(button("btn", s()["common.details"], () => { box.hidden = !box.hidden; }, false, "info"), box);
     }
-    dialog.append(body, dialogFooter([button("primary", s()["common.close"], () => close("ok"))]));
+    dialog.append(body, dialogFooter([button("primary", s()["common.close"], () => close("ok"), false, "check")]));
     focusLater(dialog.querySelector("footer button"));
   }).then(() => undefined);
 }
@@ -1714,13 +1812,14 @@ function showError(err: unknown) {
   return alert(info.text, extra);
 }
 
-function ask(text: string, ok: string, cancel: string, defOk: boolean, primary: boolean) {
+function ask(text: string, ok: string, cancel: string, defOk: boolean, primary: boolean, okIcon: Glyph = "check", cancelIcon: Glyph = "x") {
   return modal(false, (dialog, close) => {
     dialog.append(title(s()["app.title"] || "GitOnLAN"));
     const body = el("div", "body");
     body.append(el("p", "", text));
-    const okBtn = button(primary && defOk ? "primary" : "btn", ok, () => close("ok"));
-    const cancelBtn = button("btn", cancel, () => close("cancel"));
+    const tone = !primary && (okIcon === "alert" || okIcon === "unlock") ? "btn danger" : primary && defOk ? "primary" : "btn";
+    const okBtn = button(tone, ok, () => close("ok"), false, okIcon);
+    const cancelBtn = button("btn", cancel, () => close("cancel"), false, cancelIcon);
     dialog.append(body, dialogFooter(defOk ? [cancelBtn, okBtn] : [okBtn, cancelBtn]));
     focusLater(defOk ? okBtn : cancelBtn);
   }).then((value) => value === "ok");
@@ -1742,8 +1841,8 @@ function ignoreDialog() {
       body.append(label);
       if (pattern === "packages/") body.append(el("p", "note", s()["ignore.packages"]));
     }
-    const ok = button("primary", s()["common.continue"], () => close("ok"));
-    dialog.append(body, dialogFooter([button("btn", s()["common.cancel"], () => close("cancel")), ok]));
+    const ok = button("primary", s()["common.continue"], () => close("ok"), false, "check");
+    dialog.append(body, dialogFooter([button("btn", s()["common.cancel"], () => close("cancel"), false, "x"), ok]));
     focusLater(ok);
   }).then((value) => value === "ok" ? [...selected] : null);
 }
@@ -1785,10 +1884,10 @@ async function attachDialog(session: AttachSession) {
       const counts = countAttach(currentSession);
       body.append(el("p", "", fmt(s()["attach.summary"], counts)));
       dialog.append(body, dialogFooter([
-        button("btn", s()["attach.keep"], () => { void setTake(false); }, selected.size === 0),
-        button("btn", s()["attach.take"], () => { void setTake(true); }, selected.size === 0),
-        button("btn", s()["common.cancel"], () => close("cancel")),
-        button("primary", s()["common.continue"], () => close("ok")),
+        button("btn", s()["attach.keep"], () => { void setTake(false); }, selected.size === 0, "monitor"),
+        button("btn", s()["attach.take"], () => { void setTake(true); }, selected.size === 0, "down"),
+        button("btn", s()["common.cancel"], () => close("cancel"), false, "x"),
+        button("primary", s()["common.continue"], () => close("ok"), false, "check"),
       ]));
     };
     const setTake = async (take: boolean) => {
@@ -1853,8 +1952,8 @@ async function pullDialog(preview: Preview | null) {
       if (currentPreview.unpushed > 0) body.append(el("p", "", fmt(s()["pull.merge"], [String(currentPreview.unpushed), s()["msg.merge_share"]])));
       else body.append(el("p", "", s()["pull.ff"]));
       if (currentPreview.dirty) body.append(el("p", "", s()["pull.dirty_note"]));
-      const accept = button(care ? "btn" : "primary", s()["pull.accept"], () => close("ok"));
-      const later = button("btn", s()["pull.later"], () => close("cancel"));
+      const accept = button(care ? "btn" : "primary", s()["pull.accept"], () => close("ok"), false, "check");
+      const later = button("btn", s()["pull.later"], () => close("cancel"), false, "clock");
       dialog.append(body, dialogFooter([later, accept]));
       focusLater(care ? later : accept);
     });
@@ -1914,13 +2013,13 @@ async function lockDialog(info: { share: string; machine: string; user: string; 
       reply(action);
       close(action);
     };
-    const skip = button("btn", s()["lock.skip"], () => finish("skip"));
+    const skip = button("btn", s()["lock.skip"], () => finish("skip"), false, "skip");
     const wait = button("btn", s()["lock.wait"], () => {
       waiting = true;
       signal.textContent = s()["lock.waiting"];
-      skip.textContent = s()["common.cancel"];
-    });
-    const unlock = button("btn", s()["lock.break"], () => { void tryBreak(); }, true);
+      setBtnText(skip, s()["common.cancel"], "x");
+    }, false, "clock");
+    const unlock = button("btn danger", s()["lock.break"], () => { void tryBreak(); }, true, "unlock");
     unlock.style.marginLeft = "auto";
     dialog.append(body, dialogFooter([wait, skip, unlock]));
     focusLater(skip);
@@ -1942,7 +2041,7 @@ async function lockDialog(info: { share: string; machine: string; user: string; 
     timer = window.setInterval(() => { void tick(); }, 2000);
     const tryBreak = async () => {
       if (closed || unlock.disabled) return;
-      const yes = await ask(fmt(s()["lock.break.ask"], [info.machine]), s()["lock.break.do"], s()["lock.break.dont"], false, false);
+      const yes = await ask(fmt(s()["lock.break.ask"], [info.machine]), s()["lock.break.do"], s()["lock.break.dont"], false, false, "unlock");
       if (!yes || closed) return;
       try {
         await api.breakLock(info.share);
@@ -1992,10 +2091,10 @@ async function conflictDialog(kind: string, files: ConflictFile[], gateId: numbe
       };
       const manualOn = [...selected].some((path) => files.find((file) => file.path === path)?.binary);
       dialog.append(body, dialogFooter([
-        button("btn", mine, () => apply("mine"), selected.size === 0),
-        button("btn", theirs, () => apply("theirs"), selected.size === 0),
-        button("btn", s()["conflict.manual"], () => apply("manual"), selected.size === 0 || manualOn),
-        button(ready ? "primary" : "btn", s()["conflict.continue"], () => { if (ready) close("ok"); }, !ready),
+        button("btn", mine, () => apply("mine"), selected.size === 0, "monitor"),
+        button("btn", theirs, () => apply("theirs"), selected.size === 0, "down"),
+        button("btn", s()["conflict.manual"], () => apply("manual"), selected.size === 0 || manualOn, "pencil"),
+        button(ready ? "primary" : "btn", s()["conflict.continue"], () => { if (ready) close("ok"); }, !ready, "merge"),
       ]));
     };
     paintDialog();
@@ -2024,11 +2123,14 @@ async function branchDialog() {
       dialog.append(title(s()["toolbar.branch"]));
       const body = el("div", "body");
       body.append(el("p", "", s()["branch.intro"]));
+      const field = el("label", "field");
+      field.append(caption(s()["branch.name"], true));
       const input = document.createElement("input");
       input.className = "line";
-      input.placeholder = s()["branch.name"];
+      input.setAttribute("aria-required", "true");
       input.value = draft;
-      body.append(input);
+      field.append(input);
+      body.append(field);
       if (note) body.append(el("p", "note", note));
       for (const item of branches) {
         const marked = item.name === draft;
@@ -2048,9 +2150,9 @@ async function branchDialog() {
       const named = () => input.value.trim();
       const fail = (err: unknown) => { note = explain(err).text; draft = input.value; paintDialog(); };
       const off = !draft.trim() || ui.busy;
-      const switchBtn = button("btn", s()["branch.switch"], () => { const name = named(); if (name) void api.switchBranch(name).then(reload).catch(fail); }, off);
-      const mergeBtn = button("btn", s()["branch.merge"], () => { draft = input.value; void mergeNamed(named(), paintDialog, (text) => { note = text; paintDialog(); }); }, off);
-      const createBtn = button("primary", s()["branch.create"], () => { const name = named(); if (name) void api.createBranch(name).then(reload).catch(fail); }, off);
+      const switchBtn = button("btn", s()["branch.switch"], () => { const name = named(); if (name) void api.switchBranch(name).then(reload).catch(fail); }, off, "switch");
+      const mergeBtn = button("btn", s()["branch.merge"], () => { draft = input.value; void mergeNamed(named(), paintDialog, (text) => { note = text; paintDialog(); }); }, off, "merge");
+      const createBtn = button("primary", s()["branch.create"], () => { const name = named(); if (name) void api.createBranch(name).then(reload).catch(fail); }, off, "plus");
       input.addEventListener("input", () => {
         draft = input.value;
         const blocked = !draft.trim() || ui.busy;
@@ -2059,7 +2161,7 @@ async function branchDialog() {
         createBtn.disabled = blocked;
       });
       dialog.append(body, dialogFooter([
-        button("btn", s()["common.close"], () => close("ok")),
+        button("btn", s()["common.close"], () => close("ok"), false, "x"),
         switchBtn,
         mergeBtn,
         createBtn,
@@ -2072,7 +2174,7 @@ async function branchDialog() {
 
 async function mergeNamed(name: string, paint: () => void, fail: (text: string) => void) {
   if (!name) return;
-  const yes = await ask(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], s()["common.cancel"], false, false);
+  const yes = await ask(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], s()["common.cancel"], false, false, "merge");
   if (!yes) return;
   try {
     await api.mergeBranch(name);
