@@ -72,6 +72,7 @@ fn run(exe: &Path) -> Result<(), AppError> {
             commands::snapshot,
             commands::set_language,
             commands::set_author,
+            commands::remove_author,
             commands::set_window,
             commands::dismiss_prompt,
             commands::pick_folder,

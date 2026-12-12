@@ -129,6 +129,19 @@ pub fn set_author(ctx: &Ctx, name: &str) {
     ctx.update_settings(|slot| remember_author(slot, name));
 }
 
+pub fn remove_author(ctx: &Ctx, name: &str) {
+    let name = name.trim();
+    if name.is_empty() {
+        return;
+    }
+    ctx.update_settings(|slot| {
+        slot.authors.retain(|author| author != name);
+        if slot.last_author == name {
+            slot.last_author = slot.authors.first().cloned().unwrap_or_default();
+        }
+    });
+}
+
 pub fn set_language(ctx: &Ctx, language: Language) {
     ctx.update_settings(|slot| slot.language = language.code().into());
 }

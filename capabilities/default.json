@@ -24,6 +24,7 @@
     "allow-snapshot",
     "allow-set-language",
     "allow-set-author",
+    "allow-remove-author",
     "allow-set-window",
     "allow-dismiss-prompt",
     "allow-pick-folder",

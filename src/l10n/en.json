@@ -86,6 +86,7 @@
   "foot.pushing": "Pushing {0}",
   "foot.updating": "Updating {0}",
   "foot.waiting": "Waiting for the lock on {0}",
+  "form.author": "Author",
   "form.changed": "Changed",
   "form.part": "Part",
   "form.preview": "Will record",

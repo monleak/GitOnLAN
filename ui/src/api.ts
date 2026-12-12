@@ -197,6 +197,7 @@ export interface Choice {
 export const snapshot = () => invoke<Snapshot>("snapshot");
 export const setLanguage = (code: string) => invoke<Record<string, string>>("set_language", { code });
 export const setAuthor = (name: string) => invoke<void>("set_author", { name });
+export const removeAuthor = (name: string) => invoke<void>("remove_author", { name });
 export const setWindow = (bounds: { x: number; y: number; width: number; height: number; maximized: boolean; split: number }) =>
   invoke<void>("set_window", { bounds });
 export const dismissPrompt = () => invoke<void>("dismiss_prompt");

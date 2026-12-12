@@ -9,6 +9,7 @@ fn main() {
             "snapshot",
             "set_language",
             "set_author",
+            "remove_author",
             "set_window",
             "dismiss_prompt",
             "pick_folder",

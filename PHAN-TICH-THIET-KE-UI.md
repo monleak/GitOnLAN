@@ -105,19 +105,18 @@ Vạch chia danh sách và diff kéo được. Mỗi bên có bề rộng tối 
 
 ```text
 ┌────┬ QuanLy                         [main] [Lấy về ↓2] [Đẩy ↑1]  — □ × ┐
-│ dấu│ D:\ChuongTrinh\QuanLy          [Nguyễn Văn A ▾]                    │
+│ dấu│ D:\ChuongTrinh\QuanLy                                              │
 │    ├ Dải trạng thái ───────────────────────────────────────────────────┤
 │ sửa│                                                                    │
 │ sử │  Danh sách                         │  Diff, nền #f1f5f1           │
 │ ổ  │                                    │                              │
 │    ├ Dòng dưới cùng: đang chạy gì, lần đọc ổ gần nhất ─────────────────┤
-│ VI │                                                                    │
-│ NA └────────────────────────────────────────────────────────────────────┘
+│ VI └────────────────────────────────────────────────────────────────────┘
 ```
 
-Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: ô bo góc, nền `#0ea968`. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, chữ mono ngắn `VI`, `中`, hoặc `EN`, rồi avatar tròn 34px, hai chữ cái của người sửa, nền lục đậm, chữ sáng.
+Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: ô bo góc, nền `#0ea968`. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, chữ mono ngắn `VI`, `中`, hoặc `EN`. Thẻ ngôn ngữ có ba dòng, mỗi dòng một cờ cạnh tên: Việt Nam, Trung Quốc, Anh.
 
-Ba nút ray chỉ hiện khi thư mục chương trình đang mở đã có lịch sử. Chưa có lịch sử thì ray chỉ còn dấu, ngôn ngữ, và avatar. Vùng chính là màn bắt đầu, mục [Khi chưa có lịch sử](#khi-chưa-có-lịch-sử). File này vẫn gọi ba chỗ đó là tab.
+Ba nút ray chỉ hiện khi thư mục chương trình đang mở đã có lịch sử. Chưa có lịch sử thì ray chỉ còn dấu và ngôn ngữ. Vùng chính là màn bắt đầu, mục [Khi chưa có lịch sử](#khi-chưa-có-lịch-sử). File này vẫn gọi ba chỗ đó là tab.
 
 Cửa sổ thứ hai từ cùng thư mục app không mở. Một câu: thư mục này đang mở. Rồi thoát.
 
@@ -132,7 +131,6 @@ Kéo cửa sổ bằng thanh trên, trừ các nút. Danh sách và diff không 
 Một hàng dính trên vùng chính, viền tóc phía dưới. Từ trái:
 
 - **Thư mục chương trình.** Dòng trên là tên thư mục, Space Grotesk khoảng 15px. Dòng dưới là đường dẫn, JetBrains Mono, chữ phụ, cắt giữa bằng dấu lửng khi hẹp. Tooltip là cả đường dẫn. Bấm mở một thẻ: các thư mục đã mở gần đây, thư mục đang mở có dấu chọn, rồi **Chọn thư mục khác…**. Chọn một mục là đổi sang thư mục đó. Danh sách file, lịch sử, nhánh, và danh sách ổ chung tải lại theo `.git` và `.gitonlan` của thư mục mới.
-- **Người sửa.** Chip hiện cả tên. Bấm chip hoặc bấm avatar ở ray thì mở cùng một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10, và ô gõ tên mới. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút gửi tắt, dải trạng thái nói cần có người sửa. Avatar hiện hai chữ cái của tên đang chọn.
 - **Nhánh.** Chip mono hiện tên nhánh đang đứng. Bấm mở hộp thoại nhánh.
 - **Lấy về**, kèm số commit trên ổ mà máy này chưa có: `Lấy về ↓2`.
 - **Đẩy**, kèm số commit của máy này chưa lên đủ các ổ: `Đẩy ↑1`.
@@ -219,6 +217,8 @@ Form là một thẻ trắng, bo 12px, viền tóc, dính dưới tab Đang sử
 
 Loại không có mục trống. Bốn nhãn loại đổi theo ngôn ngữ đang chọn. Câu lưu vào lịch sử dùng ngôn ngữ lúc bấm gửi.
 
+Cạnh ô **Tóm tắt** là nút **Người sửa**, hiện tên đang chọn. Bấm mở một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10. Danh sách cuộn. Ô gõ tên mới nằm dưới danh sách và luôn hiện. Bấm một tên là chọn tên đó. Mỗi dòng có nút gỡ. Gỡ thì dòng dưới lên thế chỗ, thẻ không đổi vị trí, và thẻ vẫn mở. Enter trong ô gõ thì thêm và chọn tên đó. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút gửi tắt, dải trạng thái nói cần có người sửa. Màn chưa có lịch sử cũng có nút này, vì commit đầu cần tên.
+
 Dưới form, ô chỉ đọc nhãn **Sẽ ghi**, cao ba dòng. Nội dung là message ghép sẵn, ô trống thì không có dòng đó. Để người dùng thấy câu sẽ nằm trong lịch sử trước khi gửi.
 
 Chữ trên nút gửi:
@@ -228,7 +228,7 @@ Chữ trên nút gửi:
 | `main` | Gửi với tên Nguyễn Văn A | Commit rồi đẩy các ổ |
 | Nhánh khác | Lưu vào nhánh `thu-in-don` | Chỉ commit, không đẩy |
 
-Tên người và tên nhánh trên nút không dịch. Đổi người sửa trên thanh thì chữ trên nút đổi ngay.
+Tên người và tên nhánh trên nút không dịch. Đổi người sửa trong ô cạnh tóm tắt thì chữ trên nút đổi ngay.
 
 Nút gửi bật khi đã có người sửa, tóm tắt không chỉ là khoảng trắng, và nhóm **Sẽ gửi** có file. Đang gộp dở thì form tắt cho tới khi hết file trùng.
 
@@ -341,9 +341,9 @@ Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đa
 
 ## Khi chưa có lịch sử
 
-Màn này thay ba tab khi chưa chọn thư mục, khi thư mục đang mở chưa có `.git`, hoặc khi `.git` chưa có commit nào. Ngôn ngữ và người sửa vẫn dùng được, ở ray và trên thanh, vì commit đầu cần tên, và một máy có nhiều người ngay từ lần mở đầu. **Lấy về**, **Đẩy**, và **Nhánh** tắt.
+Màn này thay ba tab khi chưa chọn thư mục, khi thư mục đang mở chưa có `.git`, hoặc khi `.git` chưa có commit nào. Ngôn ngữ vẫn ở ray. Người sửa nằm trên màn này, vì commit đầu cần tên. **Lấy về**, **Đẩy**, và **Nhánh** tắt.
 
-Từ trên xuống: ô đường dẫn và nút **Chọn thư mục**, danh sách ổ chung với ô UNC, **Thêm**, **Gỡ**, rồi hai nút việc. Dưới mỗi nút một câu.
+Từ trên xuống: ô đường dẫn và nút **Chọn thư mục**, danh sách ổ chung với ô UNC, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút một câu.
 
 Danh sách ổ chung là của thư mục đang chọn. Chọn thư mục xong, app đọc `.gitonlan` trong đó và hiện ngay các ổ đã khai, nếu có. Thêm hay gỡ một ổ thì ghi thẳng vào `.gitonlan` của thư mục đó. Chưa chọn thư mục thì phần danh sách ổ tắt.
 
@@ -560,8 +560,8 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 
 | Chỗ | Cách vẽ |
 |---|---|
-| Ngôn ngữ | Nút mono ở đáy ray, mở thẻ ba ngôn ngữ |
-| Người sửa | Chip tên trên thanh, và avatar ở ray. Cùng một thẻ: danh sách và ô gõ |
+| Ngôn ngữ | Nút mono ở đáy ray, mở thẻ ba ngôn ngữ. Mỗi dòng có cờ: Việt Nam, Trung Quốc, Anh |
+| Người sửa | Nút cạnh ô tóm tắt. Thẻ có danh sách, nút gỡ trên mỗi dòng, và ô gõ tên mới |
 | Thư mục chương trình | Tên và đường dẫn trên thanh, mở thẻ thư mục gần đây |
 | Ba tab | Ba nút trên ray |
 | Nhánh, lấy về, đẩy | Chip trên thanh. Số khác 0 thì có chấm `#0ea968` |

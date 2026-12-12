@@ -86,6 +86,7 @@
   "foot.pushing": "正在推送 {0}",
   "foot.updating": "正在更新 {0}",
   "foot.waiting": "正在等待 {0} 的锁",
+  "form.author": "修改人",
   "form.changed": "已修改",
   "form.part": "部分",
   "form.preview": "将写入",

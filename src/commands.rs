@@ -347,6 +347,11 @@ pub fn set_author(session: State<'_, Session>, name: String) {
 }
 
 #[tauri::command]
+pub fn remove_author(session: State<'_, Session>, name: String) {
+    settings::remove_author(&session.ctx, name.trim());
+}
+
+#[tauri::command]
 pub fn set_window(session: State<'_, Session>, bounds: settings::WindowSettings) {
     let mut bounds = bounds;
     if !(0.15..=0.85).contains(&bounds.split) {

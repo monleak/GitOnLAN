@@ -279,6 +279,12 @@
           "markdownDescription": "Enables the push_shares command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_author command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-author",
+          "markdownDescription": "Enables the remove_author command without any pre-configured scope."
+        },
+        {
           "description": "Enables the remove_share command without any pre-configured scope.",
           "type": "string",
           "const": "allow-remove-share",
@@ -529,6 +535,12 @@
           "type": "string",
           "const": "deny-push-shares",
           "markdownDescription": "Denies the push_shares command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_author command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-author",
+          "markdownDescription": "Denies the remove_author command without any pre-configured scope."
         },
         {
           "description": "Denies the remove_share command without any pre-configured scope.",

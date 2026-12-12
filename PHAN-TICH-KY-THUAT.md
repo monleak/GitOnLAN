@@ -499,7 +499,7 @@ Hoàn một commit: điền sẵn dòng tóm tắt theo bảng message ở trên
 
 ## Giao diện và ngôn ngữ
 
-Bố cục, từng hộp thoại, và kiểu nhìn nằm ở [PHAN-TICH-THIET-KE-UI.md](PHAN-TICH-THIET-KE-UI.md). Tóm tắt: một cửa sổ không viền. Ray trái 64px có ba chỗ đang sửa, lịch sử, ổ chung, rồi ngôn ngữ và người sửa. Thanh trên có tên thư mục kèm các thư mục đã mở gần đây, nhánh hiện tại, lấy về và đẩy kèm hai con số. Tạo bản gốc và ghép chỉ hiện khi thư mục đang mở chưa có lịch sử.
+Bố cục, từng hộp thoại, và kiểu nhìn nằm ở [PHAN-TICH-THIET-KE-UI.md](PHAN-TICH-THIET-KE-UI.md). Tóm tắt: một cửa sổ không viền. Ray trái 64px có ba chỗ đang sửa, lịch sử, ổ chung, rồi ngôn ngữ. Thanh trên có tên thư mục kèm các thư mục đã mở gần đây, nhánh hiện tại, lấy về và đẩy kèm hai con số. Người sửa nằm cạnh ô tóm tắt. Tạo bản gốc và ghép chỉ hiện khi thư mục đang mở chưa có lịch sử.
 
 Hộp thoại: chọn file bỏ qua, ghép máy, xem trước lúc lấy về, khoá đang giữ, ghi đè một ổ, nhánh, file trùng khi gộp.
 

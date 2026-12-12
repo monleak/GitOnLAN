@@ -71,17 +71,22 @@ function hostOf(share: string) {
   return text.split("/").filter(Boolean)[0] || share;
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "";
-  const raw = parts.length === 1 ? parts[0].slice(0, 2) : `${parts[0][0]}${parts[parts.length - 1][0]}`;
-  return raw.toLocaleUpperCase();
-}
-
 function langMark(code: string) {
   if (code === "zh-CN") return "中";
   if (code === "en") return "EN";
   return "VI";
+}
+
+function flagVi() {
+  return `<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ffcd00" points="15,4.4 16.29,8.22 20.33,8.27 17.09,10.68 18.29,14.53 15,12.2 11.71,14.53 12.91,10.68 9.67,8.27 13.71,8.22"/></svg>`;
+}
+
+function flagCn() {
+  return `<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#de2910"/><g fill="#ffde00"><polygon points="5,2 5.68,4.07 7.85,4.07 6.09,5.36 6.76,7.43 5,6.15 3.24,7.43 3.91,5.36 2.15,4.07 4.32,4.07"/><polygon points="9.14,2.51 9.6,1.96 9.25,1.34 9.91,1.61 10.39,1.08 10.34,1.79 11,2.09 10.3,2.26 10.22,2.97 9.84,2.37"/><polygon points="11.01,4.14 11.65,3.81 11.56,3.1 12.07,3.61 12.72,3.3 12.4,3.94 12.88,4.47 12.18,4.36 11.83,4.99 11.71,4.28"/><polygon points="11.04,6.73 11.75,6.69 11.96,6 12.22,6.67 12.94,6.66 12.38,7.11 12.62,7.79 12.01,7.4 11.44,7.83 11.62,7.14"/><polygon points="9.22,8.38 9.89,8.61 10.35,8.06 10.33,8.78 11,9.05 10.31,9.25 10.26,9.96 9.86,9.37 9.16,9.55 9.6,8.98"/></g></svg>`;
+}
+
+function flagGb() {
+  return `<svg viewBox="0 0 60 30" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30M60 0L0 30"/><path stroke="#c8102e" stroke-width="4" d="M0 0l60 30M60 0L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg>`;
 }
 
 function statusText(status: string) {
@@ -258,11 +263,7 @@ function rail(snap: Snapshot) {
   const lang = el("button", "langbtn", langMark(snap.language));
   lang.type = "button";
   lang.addEventListener("click", () => languagePop(lang));
-  const avatar = el("button", snap.author.trim() ? "avatar" : "avatar empty", initials(snap.author) || "?");
-  avatar.type = "button";
-  avatar.title = snap.author;
-  avatar.addEventListener("click", () => authorPop(avatar));
-  node.append(lang, avatar);
+  node.append(lang);
   return node;
 }
 
@@ -299,10 +300,7 @@ function header(snap: Snapshot) {
   const tools = el("div", "tools");
   const row = el("div", "tool-row");
   row.append(branchChip(snap), countChip("pull", snap), countChip("push", snap), windowButtons());
-  const author = el("button", "chip", snap.author || s()["author.placeholder"]);
-  author.type = "button";
-  author.addEventListener("click", () => authorPop(author));
-  tools.append(row, author);
+  tools.append(row);
   node.append(titles, tools);
   return node;
 }
@@ -522,9 +520,8 @@ function startSplit(event: MouseEvent, parent: HTMLElement, left: HTMLElement) {
 function composer(snap: Snapshot) {
   const node = el("form", "composer");
   const locked = Boolean(snap.repo.conflict) || snap.repo.foreign;
-  if (locked) node.style.opacity = "0.55";
   const fields = el("div", "fields");
-  fields.append(selectField(), textField("summary", s()["form.summary"], ui.form.summary, "grow", (value) => { ui.form.summary = value; }), textField("part", s()["form.part"], ui.form.part, "", (value) => { ui.form.part = value; }), textField("changed", s()["form.changed"], ui.form.changed, "", (value) => { ui.form.changed = value; }), textField("reason", s()["form.reason"], ui.form.reason, "", (value) => { ui.form.reason = value; }));
+  fields.append(selectField(), textField("summary", s()["form.summary"], ui.form.summary, "grow", (value) => { ui.form.summary = value; }), authorField(snap), textField("part", s()["form.part"], ui.form.part, "", (value) => { ui.form.part = value; }), textField("changed", s()["form.changed"], ui.form.changed, "", (value) => { ui.form.changed = value; }), textField("reason", s()["form.reason"], ui.form.reason, "", (value) => { ui.form.reason = value; }));
   const will = el("div", "will");
   const pre = el("pre", "", compose());
   const send = button("primary", sendLabel(snap), () => { void guard(() => doSend()); }, !canSend(snap));
@@ -532,7 +529,17 @@ function composer(snap: Snapshot) {
   will.append(pre, send);
   node.append(el("div", "hint", s()["form.preview"]), fields, will);
   if (locked) {
-    node.querySelectorAll<HTMLInputElement>("input, select, button").forEach((input) => { input.disabled = true; });
+    for (const child of node.children) {
+      if (child.classList.contains("fields")) {
+        for (const field of child.children) {
+          if (!field.classList.contains("author")) (field as HTMLElement).style.opacity = "0.55";
+        }
+      } else (child as HTMLElement).style.opacity = "0.55";
+    }
+    node.querySelectorAll<HTMLInputElement>("input, select, button").forEach((input) => {
+      if (input.closest(".author")) return;
+      input.disabled = true;
+    });
   }
   node.addEventListener("submit", (event) => event.preventDefault());
   node.addEventListener("keydown", (event) => {
@@ -566,6 +573,17 @@ function selectField() {
   }
   select.addEventListener("change", () => { ui.form.kind = select.value; });
   wrap.append(select);
+  return wrap;
+}
+
+function authorField(snap: Snapshot) {
+  const wrap = el("div", "field author");
+  wrap.append(el("span", "", s()["form.author"]));
+  const open = el("button", snap.author ? "author-btn" : "author-btn empty", snap.author || s()["author.placeholder"]);
+  open.type = "button";
+  open.disabled = ui.busy;
+  open.addEventListener("click", () => authorPop(open));
+  wrap.append(open);
   return wrap;
 }
 
@@ -721,7 +739,7 @@ function welcome(snap: Snapshot) {
     item.addEventListener("click", () => { ui.share = url; render(); });
     list.append(item);
   }
-  node.append(list);
+  node.append(list, authorField(snap));
   const pair = el("div", "pair");
   pair.append(actionCard(s()["welcome.create"], s()["welcome.create.help"], () => { void guard(createFirst); }), actionCard(s()["welcome.attach"], s()["welcome.attach.help"], () => { void guard(() => startAttach("")); }));
   node.append(pair);
@@ -1165,9 +1183,14 @@ function folderPop(anchor: HTMLElement) {
 }
 
 function languagePop(anchor: HTMLElement) {
-  const items: MenuItem[] = ([["vi", "Tiếng Việt"], ["zh-CN", "简体中文"], ["en", "English"]] as const).map(([id, label]) => ({
+  const items: MenuItem[] = ([
+    ["vi", "Tiếng Việt", flagVi()],
+    ["zh-CN", "简体中文", flagCn()],
+    ["en", "English", flagGb()],
+  ] as const).map(([id, label, mark]) => ({
     id,
     label,
+    mark,
     on: id === ui.snap?.language,
   }));
   void askMenu(anchor, items, null, false).then(async (result) => {
@@ -1182,25 +1205,45 @@ function languagePop(anchor: HTMLElement) {
 
 function authorPop(anchor: HTMLElement) {
   const snap = current();
-  const items: MenuItem[] = snap.authors.map((name) => ({ id: name, label: name, on: name === snap.author }));
-  void askMenu(anchor, items, { value: snap.author, placeholder: s()["author.placeholder"] }, false).then((result) => {
-    if (result.pick) void saveAuthor(result.pick);
-    else if (result.text.trim()) void saveAuthor(result.text);
+  const names = snap.authors.slice();
+  if (snap.author && !names.includes(snap.author)) names.unshift(snap.author);
+  const items: MenuItem[] = names.map((name) => ({
+    id: name,
+    label: name,
+    on: name === snap.author,
+    drop: s()["common.remove"],
+  }));
+  void askMenu(anchor, items, { value: "", placeholder: s()["author.placeholder"] }, false).then((result) => {
+    void guard(() => applyAuthorMenu(result));
   });
 }
 
-async function saveAuthor(name: string) {
-  const trimmed = name.trim();
-  if (!trimmed || !ui.snap || trimmed === ui.snap.author) return;
-  await api.setAuthor(trimmed);
-  ui.snap.author = trimmed;
-  ui.snap.authors = [trimmed, ...ui.snap.authors.filter((item) => item !== trimmed)].slice(0, 10);
-  render();
+async function applyAuthorMenu(result: MenuOutcome) {
+  if (!ui.snap || ui.busy) return;
+  let changed = false;
+  for (const name of result.dropped) {
+    const trimmed = name.trim();
+    if (!trimmed || !ui.snap.authors.includes(trimmed)) continue;
+    await api.removeAuthor(trimmed);
+    if (!ui.snap) return;
+    ui.snap.authors = ui.snap.authors.filter((item) => item !== trimmed);
+    if (ui.snap.author === trimmed) ui.snap.author = ui.snap.authors[0] || "";
+    changed = true;
+  }
+  const next = (result.pick || result.text).trim();
+  if (next && ui.snap && !(next === ui.snap.author && ui.snap.authors.includes(next))) {
+    await api.setAuthor(next);
+    if (!ui.snap) return;
+    ui.snap.author = next;
+    ui.snap.authors = [next, ...ui.snap.authors.filter((item) => item !== next)].slice(0, 10);
+    changed = true;
+  }
+  if (changed) render();
 }
 
-type MenuItem = { id: string; label: string; detail?: string; on?: boolean; disabled?: boolean; title?: string };
+type MenuItem = { id: string; label: string; detail?: string; mark?: string; drop?: string; on?: boolean; disabled?: boolean; title?: string };
 type MenuInput = { value: string; placeholder: string };
-type MenuOutcome = { pick: string; text: string };
+type MenuOutcome = { pick: string; text: string; dropped: string[] };
 type MenuWork = { x: number; y: number; w: number; h: number };
 type MenuSpec = {
   token: number;
@@ -1213,7 +1256,7 @@ type MenuSpec = {
   narrow: boolean;
 };
 
-const menuNone: MenuOutcome = { pick: "", text: "" };
+const menuNone: MenuOutcome = { pick: "", text: "", dropped: [] };
 let menuReady = false;
 let menuToken = 0;
 let menuQuiet = 0;
@@ -1300,13 +1343,15 @@ function inlineMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[
     const pop = popNode();
     clearPop(pop);
     let done = false;
+    const dropped: string[] = [];
     const close = (pick: string, text: string) => {
       if (done) return;
       done = true;
+      const gone = dropped.slice();
       clearPop(pop);
-      resolve({ pick, text });
+      resolve({ pick, text, dropped: gone });
     };
-    const field = fillPop(pop, items, input, narrow, close);
+    const field = fillPop(pop, items, input, narrow, close, dropped);
     if (at instanceof HTMLElement) placePop(pop, at);
     else {
       const width = pop.offsetWidth;
@@ -1349,19 +1394,67 @@ function placePop(pop: HTMLElement, anchor: HTMLElement) {
   pop.style.top = `${top}px`;
 }
 
-function fillPop(pop: HTMLElement, items: MenuItem[], input: MenuInput | null, narrow: boolean, act: (pick: string, text: string) => void) {
+let menuShrink: Promise<void> = Promise.resolve();
+
+function shrinkMenu(delta: number) {
+  if (delta <= 0 || !document.documentElement.classList.contains("menu-host")) return;
+  menuShrink = menuShrink.then(async () => {
+    const win = getCurrentWindow();
+    const scale = await win.scaleFactor();
+    const size = await win.innerSize();
+    const next = size.height - Math.round(delta * scale);
+    if (next < size.height) await win.setSize(new PhysicalSize(size.width, Math.max(1, next)));
+  }).catch(() => undefined);
+}
+
+function fillPop(pop: HTMLElement, items: MenuItem[], input: MenuInput | null, narrow: boolean, act: (pick: string, text: string) => void, dropped: string[]) {
   pop.className = narrow ? "pop menu" : "pop";
   pop.replaceChildren();
+  const list = el("div", "pop-list");
   for (const item of items) {
+    if (item.drop) {
+      const row = el("div", item.on ? "pop-row on" : "pop-row");
+      const name = el("button", "name", item.label);
+      name.type = "button";
+      name.disabled = Boolean(item.disabled);
+      if (item.title) name.title = item.title;
+      name.addEventListener("click", () => { if (!item.disabled) act(item.id, ""); });
+      const remove = el("button", "drop", "×");
+      remove.type = "button";
+      remove.title = item.drop;
+      remove.setAttribute("aria-label", item.drop);
+      remove.addEventListener("mousedown", (event) => event.preventDefault());
+      remove.addEventListener("click", () => {
+        const top = list.scrollTop;
+        const height = row.offsetHeight;
+        const above = row.getBoundingClientRect().top - list.getBoundingClientRect().top + top < top;
+        const before = pop.offsetHeight;
+        row.remove();
+        dropped.push(item.id);
+        list.scrollTop = above ? Math.max(0, top - height) : top;
+        shrinkMenu(before - pop.offsetHeight);
+      });
+      row.append(name, remove);
+      list.append(row);
+      continue;
+    }
     const node = el("button", item.on ? "on" : "");
     node.type = "button";
     node.disabled = Boolean(item.disabled);
     if (item.title) node.title = item.title;
+    if (item.mark) {
+      node.classList.add("marked");
+      const badge = el("span", "flag");
+      badge.innerHTML = item.mark;
+      node.append(badge);
+    }
     if (item.detail) node.append(el("div", "", item.label), el("div", "path", item.detail));
+    else if (item.mark) node.append(el("span", "", item.label));
     else node.textContent = item.label;
     node.addEventListener("click", () => { if (!item.disabled) act(item.id, ""); });
-    pop.append(node);
+    list.append(node);
   }
+  pop.append(list);
   if (!input) return null;
   const field = document.createElement("input");
   field.className = "line";
@@ -1393,12 +1486,14 @@ async function menuHost() {
   let armed = false;
   let token = 0;
   let original = "";
+  let dropped: string[] = [];
   const pop = popNode();
   const finish = async (gen: number, pick: string, text: string) => {
     if (gen !== generation || sent) return;
+    const gone = dropped.slice();
     sent = true;
     armed = false;
-    await emitTo("main", "menu-result", { token, pick, text });
+    await emitTo("main", "menu-result", { token, pick, text, dropped: gone });
     if (gen !== generation) return;
     await win.hide();
   };
@@ -1409,7 +1504,8 @@ async function menuHost() {
     armed = false;
     token = spec.token;
     original = spec.input?.value ?? "";
-    const field = fillPop(pop, spec.items, spec.input, spec.narrow, (pick, text) => { void finish(gen, pick, text); });
+    dropped = [];
+    const field = fillPop(pop, spec.items, spec.input, spec.narrow, (pick, text) => { void finish(gen, pick, text); }, dropped);
     void (async () => {
       try {
         const shown = await placeMenu(win, spec, () => gen === generation);
@@ -1489,7 +1585,7 @@ function guessMenu(spec: MenuSpec) {
   let width = spec.narrow ? 180 : 220;
   let height = 12;
   for (const item of spec.items) {
-    width = Math.max(width, Math.min(420, item.label.length * 8 + (item.detail ? 24 : 20)));
+    width = Math.max(width, Math.min(420, item.label.length * 8 + (item.detail ? 24 : 20) + (item.mark ? 30 : 0) + (item.drop ? 28 : 0)));
     height += item.detail ? 52 : 36;
   }
   if (spec.input) height += 42;
@@ -1964,8 +2060,8 @@ async function boot() {
     if (foot) foot.textContent = ui.foot;
   });
   const win = getCurrentWindow();
-  await listen<{ token: number; pick: string; text: string }>("menu-result", (event) => {
-    finishMenu(event.payload.token, { pick: event.payload.pick, text: event.payload.text });
+  await listen<{ token: number; pick: string; text: string; dropped?: string[] }>("menu-result", (event) => {
+    finishMenu(event.payload.token, { pick: event.payload.pick, text: event.payload.text, dropped: event.payload.dropped ?? [] });
   });
   await listen("menu-ready", () => { menuReady = true; });
   const ping = window.setInterval(() => {

@@ -149,7 +149,7 @@ Các trường hợp còn lại:
 
 ### Commit
 
-Ô **Người sửa** nằm trên thanh đầu cửa sổ, thấy được ở mọi màn. App nhớ vài tên đã dùng, ghi trong `settings.json`. Commit ghi đúng tên đang chọn. Nút gửi ghi kèm tên đó, để khỏi gửi nhầm tên người dùng máy trước.
+Ô **Người sửa** là một nút cạnh ô tóm tắt trong form gửi, và trên màn chưa có lịch sử. Bấm nút mở danh sách tên đã dùng. Chọn một tên, gỡ một tên ngay trên dòng của tên đó, hoặc gõ tên mới ở cuối danh sách. App nhớ vài tên, ghi trong `settings.json`. Commit ghi đúng tên đang chọn. Nút gửi ghi kèm tên đó, để khỏi gửi nhầm tên người dùng máy trước.
 
 | Ô | Bắt buộc |
 |---|---|
