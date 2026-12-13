@@ -139,7 +139,12 @@ function explain(err: unknown) {
   let body: api.CmdError = {};
   if (typeof err === "string") {
     try { body = JSON.parse(err) as api.CmdError; } catch { body = { detail: err }; }
-  } else if (err && typeof err === "object") body = err as api.CmdError;
+  } else if (err instanceof Error) {
+    body = { detail: err.message };
+  } else if (err && typeof err === "object") {
+    const raw = err as api.CmdError & { message?: string };
+    body = { key: raw.key, args: raw.args, detail: raw.detail || raw.message || "" };
+  }
   const text = body.key ? fmt(s()[body.key] || body.key, body.args || []) : s()["err.unknown"] || "Error";
   return { text, detail: body.detail || "", key: body.key || "" };
 }
@@ -3092,10 +3097,14 @@ async function boot() {
     await loadSnap();
     await maybePrompt();
     await maybeResumeAttach();
-    if (ui.snap?.repo.hasCommit) void refreshProbe().catch(() => undefined);
   } catch (err) {
-    appNode().textContent = explain(err).text;
+    if (ui.snap) void showError(err);
+    else {
+      const info = explain(err);
+      appNode().textContent = info.detail || info.text;
+    }
   }
+  if (ui.snap?.repo.hasCommit) void refreshProbe().catch(() => undefined);
 }
 
 async function maybeResumeAttach() {

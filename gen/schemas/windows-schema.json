@@ -153,6 +153,12 @@
           "markdownDescription": "Enables the cancel_attach command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_work command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-work",
+          "markdownDescription": "Enables the cancel_work command without any pre-configured scope."
+        },
+        {
           "description": "Enables the conflict_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-conflict-files",
@@ -339,6 +345,12 @@
           "markdownDescription": "Enables the restore_paths command without any pre-configured scope."
         },
         {
+          "description": "Enables the resume_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resume-attach",
+          "markdownDescription": "Enables the resume_attach command without any pre-configured scope."
+        },
+        {
           "description": "Enables the revert_commit command without any pre-configured scope.",
           "type": "string",
           "const": "allow-revert-commit",
@@ -463,6 +475,12 @@
           "type": "string",
           "const": "deny-cancel-attach",
           "markdownDescription": "Denies the cancel_attach command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_work command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-work",
+          "markdownDescription": "Denies the cancel_work command without any pre-configured scope."
         },
         {
           "description": "Denies the conflict_files command without any pre-configured scope.",
@@ -649,6 +667,12 @@
           "type": "string",
           "const": "deny-restore-paths",
           "markdownDescription": "Denies the restore_paths command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resume_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resume-attach",
+          "markdownDescription": "Denies the resume_attach command without any pre-configured scope."
         },
         {
           "description": "Denies the revert_commit command without any pre-configured scope.",
