@@ -54,6 +54,7 @@ export interface ShareRow {
   url: string;
   host: string;
   reachable: boolean;
+  presence: string;
   relation: string;
   olderThan: string;
   lockMachine: string;

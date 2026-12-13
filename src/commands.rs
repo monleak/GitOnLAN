@@ -9,8 +9,8 @@ use crate::error::AppError;
 use crate::git::{self, LogCommit};
 use crate::l10n::Strings;
 use crate::model::{
-    CommitKind, DiffLine, DiffText, FileStatus, IGNORE_PATTERNS, LockAction, LockInfo, Relation,
-    ShareOutcome, Side,
+    CommitKind, DiffLine, DiffText, FileStatus, IGNORE_PATTERNS, LockAction, LockInfo, Presence,
+    Relation, ShareOutcome, Side,
 };
 use crate::services::attach::AttachSession;
 use crate::services::history::HistoryRow;
@@ -138,6 +138,7 @@ pub struct ShareRowView {
     url: String,
     host: String,
     reachable: bool,
+    presence: String,
     relation: String,
     older_than: String,
     lock_machine: String,
@@ -1305,6 +1306,7 @@ fn row_view(row: &ShareSnapshot, hide: bool) -> ShareRowView {
         url: row.url.clone(),
         host: row.host.clone(),
         reachable: row.reachable,
+        presence: presence_name(row.presence).to_string(),
         relation: if hide {
             String::new()
         } else {
@@ -1358,6 +1360,8 @@ fn outcome_view(url: &str, outcome: &ShareOutcome) -> OutcomeView {
         ShareOutcome::Unreachable => ("unreachable", String::new(), String::new()),
         ShareOutcome::Newer => ("newer", String::new(), String::new()),
         ShareOutcome::Empty => ("empty", String::new(), String::new()),
+        ShareOutcome::Missing => ("missing", String::new(), String::new()),
+        ShareOutcome::Occupied => ("occupied", String::new(), String::new()),
         ShareOutcome::Unrelated => ("unrelated", String::new(), String::new()),
         ShareOutcome::Locked(info) => ("locked", info.machine.clone(), String::new()),
         ShareOutcome::Failed(text) => ("failed", String::new(), text.clone()),
@@ -1465,7 +1469,18 @@ fn relation_name(relation: Option<Relation>) -> &'static str {
         Some(Relation::Diverged) => "diverged",
         Some(Relation::Empty) => "empty",
         Some(Relation::Unrelated) => "unrelated",
+        Some(Relation::Occupied) => "occupied",
         None => "",
+    }
+}
+
+fn presence_name(presence: Presence) -> &'static str {
+    match presence {
+        Presence::Reachable => "reachable",
+        Presence::Unreachable => "unreachable",
+        Presence::Missing => "missing",
+        Presence::Denied => "denied",
+        Presence::Failed => "failed",
     }
 }
 

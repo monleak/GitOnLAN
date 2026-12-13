@@ -356,9 +356,12 @@ button.group {
   padding: 1px 6px;
   flex: none;
 }
-.tag.add { background: var(--tint); color: var(--accent-ink); }
+.tag.add, .tag.ok { background: var(--tint); color: var(--accent-ink); }
 .tag.del { background: var(--del); color: var(--del-ink); }
-.tag.mod { background: var(--chip); color: var(--muted); }
+.tag.mod, .tag.wait { background: var(--chip); color: var(--muted); }
+.tag.info { background: var(--info-bg); color: var(--info-ink); }
+.tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.tag.bad { background: var(--bad-bg); color: var(--bad-ink); }
 
 .hist { background: var(--stage); }
 .hist .message {
@@ -720,7 +723,6 @@ td.path { font-family: var(--mono); font-size: 12px; max-width: 280px; }
 }
 .share-mid { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .share-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tag.wait { background: var(--chip); color: var(--muted); }
 .drive-commit {
   display: flex;
   flex-direction: column;
@@ -754,11 +756,9 @@ td.path { font-family: var(--mono); font-size: 12px; max-width: 280px; }
 .pick-row .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pick-row .path { flex: 1; }
 .push-state.ok { background: var(--tint); color: var(--accent-ink); }
-.push-state.bad { background: var(--del); color: var(--del-ink); }
-.push-state.warn,
-.push-state.wait { background: var(--chip); color: var(--ink); }
-.push-state.warn .label,
-.push-state.wait .label { color: var(--muted); }
+.push-state.bad { background: var(--bad-bg); color: var(--bad-ink); }
+.push-state.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.push-state.wait { background: var(--chip); color: var(--muted); }
 .drive-commit .subject,
 .drive-commit .meta,
 .drive-commit .note {

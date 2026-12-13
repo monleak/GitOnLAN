@@ -187,6 +187,8 @@ function outcomeText(item: Outcome | undefined) {
     unreachable: "shares.push.unreachable",
     newer: "shares.push.newer",
     empty: "shares.push.empty",
+    missing: "shares.push.missing",
+    occupied: "shares.push.occupied",
     unrelated: "shares.push.unrelated",
     locked: "shares.push.locked",
     failed: "shares.push.failed",
@@ -203,6 +205,7 @@ function relationText(row: ShareRow) {
     diverged: "shares.rel.diverged",
     empty: "shares.rel.empty",
     unrelated: "shares.rel.unrelated",
+    occupied: "shares.rel.occupied",
   };
   const base = s()[keys[row.relation]] || row.relation;
   return row.olderThan ? `${base}, ${fmt(s()["shares.rel.older"], [row.olderThan])}` : base;
@@ -215,6 +218,7 @@ function blankShare(url: string): ListedShare {
     url,
     host: hostOf(url),
     reachable: false,
+    presence: "",
     relation: "",
     olderThan: "",
     lockMachine: "",
@@ -290,10 +294,40 @@ function collectPins(snap: Snapshot): Pin[] {
     });
   }
   for (const row of snap.rows) {
+    if (row.presence === "missing") {
+      out.push({
+        id: `missing:${row.url}`,
+        text: s()["status.missing_share"],
+        action: "shares",
+        tone: "bad",
+        icon: "drive",
+      });
+      continue;
+    }
+    if (row.presence === "denied") {
+      out.push({
+        id: `denied:${row.url}`,
+        text: s()["status.denied_share"],
+        action: "shares",
+        tone: "bad",
+        icon: "alert",
+      });
+      continue;
+    }
+    if (row.relation === "occupied") {
+      out.push({
+        id: `occupied:${row.url}`,
+        text: s()["status.occupied_share"],
+        action: "shares",
+        tone: "warn",
+        icon: "drive",
+      });
+      continue;
+    }
     if (row.relation !== "empty") continue;
     out.push({
       id: `empty:${row.url}`,
-      text: fmt(s()["status.empty_share"], [row.host]),
+      text: row.host.trim() ? fmt(s()["status.empty_share"], [row.host.trim()]) : s()["attach.empty"],
       action: "shares",
       tone: "warn",
       icon: "drive",
@@ -936,7 +970,7 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
   if (row.url === ui.share) classes.push("on");
   if (ui.picked.has(row.url)) classes.push("picked");
   if (forked) classes.push("forked");
-  if (!row.pending && !row.reachable) classes.push("off");
+  if (!row.pending && row.presence !== "reachable") classes.push("off");
   const card = el("article", classes.join(" "));
   card.tabIndex = 0;
   card.addEventListener("click", () => {
@@ -966,7 +1000,7 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
   const relation = relationTag(row);
   if (relation) tags.append(relation);
   if (row.lockMachine) {
-    const lock = el("span", "tag del", `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`);
+    const lock = el("span", "tag warn", `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`);
     lock.title = s()["shares.col.lock"];
     tags.append(lock);
   }
@@ -983,14 +1017,36 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
 
 function connTag(row: ListedShare) {
   if (row.pending) return el("span", "tag wait", s()["shares.checking"]);
-  if (row.reachable) return el("span", "tag add", s()["shares.reachable"]);
-  return el("span", "tag del", s()["shares.unreachable"]);
+  const presence = row.presence || (row.reachable ? "reachable" : "unreachable");
+  const tones: Record<string, string> = {
+    reachable: "ok",
+    unreachable: "bad",
+    missing: "bad",
+    denied: "bad",
+    failed: "bad",
+  };
+  const keys: Record<string, string> = {
+    reachable: "shares.reachable",
+    unreachable: "shares.unreachable",
+    missing: "shares.missing",
+    denied: "shares.denied",
+    failed: "shares.failed",
+  };
+  return el("span", `tag ${tones[presence] || "wait"}`, s()[keys[presence]] || s()["shares.dash"]);
 }
 
 function relationTag(row: ListedShare) {
   if (row.pending || !row.relation) return null;
-  const kind = row.relation === "diverged" || row.relation === "unrelated" ? "del" : row.relation === "match" ? "add" : "mod";
-  return el("span", `tag ${kind}`, relationText(row));
+  const tones: Record<string, string> = {
+    match: "ok",
+    local: "info",
+    newer: "warn",
+    empty: "warn",
+    unrelated: "warn",
+    occupied: "warn",
+    diverged: "bad",
+  };
+  return el("span", `tag ${tones[row.relation] || "wait"}`, relationText(row));
 }
 
 function commitBlock(row: ListedShare) {
@@ -1027,7 +1083,8 @@ function pushState(snap: Snapshot, row: ListedShare) {
   if (ui.pushing.has(row.url)) return pushBox("wait", s()["shares.pushing"], "");
   const outcome = snap.outcomes.find((item) => item.url === row.url);
   if (!outcome) return null;
-  const tone = outcome.kind === "pushed" ? "ok" : outcome.kind === "failed" || outcome.kind === "unreachable" || outcome.kind === "unrelated" ? "bad" : "warn";
+  const bad = outcome.kind === "failed" || outcome.kind === "unreachable" || outcome.kind === "unrelated" || outcome.kind === "missing";
+  const tone = outcome.kind === "pushed" ? "ok" : bad ? "bad" : "warn";
   return pushBox(tone, outcomeText(outcome), outcomeDetail(outcome));
 }
 
@@ -1043,6 +1100,7 @@ function outcomeDetail(item: Outcome) {
   if (item.kind === "locked" && item.machine) return `${s()["lock.machine"]}: ${item.machine}`;
   if (item.kind !== "failed") return "";
   const detail = item.detail.trim();
+  if (!detail) return "";
   const git = /^git \d+:\s*([\s\S]*)$/.exec(detail);
   if (git) return git[1].trim() || s()["err.unknown"];
   if (detail.startsWith("permission ")) return fmt(s()["err.permission"], [detail.slice("permission ".length).trim()]);
@@ -1069,8 +1127,8 @@ function pullCandidates(rows: ListedShare[]) {
 }
 
 function sharePushable(row: ListedShare | undefined) {
-  if (!row || row.pending) return false;
-  return row.relation !== "empty" && row.relation !== "unrelated";
+  if (!row || row.pending || !row.reachable) return false;
+  return row.relation !== "empty" && row.relation !== "unrelated" && row.relation !== "occupied";
 }
 
 function pickedUrls(snap: Snapshot) {
@@ -1173,7 +1231,7 @@ function welcome(snap: Snapshot) {
 
 function plainRow(url: string): ShareRow | undefined {
   if (!url) return undefined;
-  return { url, host: url, reachable: false, relation: "", olderThan: "", lockMachine: "", lockUser: "", lockStarted: "", summary: "", author: "", when: "", oid: "" };
+  return { url, host: url, reachable: false, presence: "", relation: "", olderThan: "", lockMachine: "", lockUser: "", lockStarted: "", summary: "", author: "", when: "", oid: "" };
 }
 
 function actionCard(title: string, help: string, icon: Glyph, on: () => void) {
@@ -1505,9 +1563,12 @@ function showPush(result: { needPull: boolean; outcomes: Outcome[] }, dirty: boo
     icon = ok < total ? "alert" : "up";
     tone = ok < total ? "warn" : "ok";
   }
-  const skipped = result.outcomes.filter((item) => item.kind === "unreachable").map((item) => item.host);
-  if (skipped.length) {
-    parts.push({ key: "welcome.skipped", args: [skipped.join(", ")] });
+  const skipped = result.outcomes.filter((item) => item.kind === "unreachable");
+  const skippedNames = skipped.map((item) => item.host.trim()).filter(Boolean);
+  const missing = result.outcomes.some((item) => item.kind === "missing");
+  if (skippedNames.length) parts.push({ key: "welcome.skipped", args: [skippedNames.join(", ")] });
+  if (missing || (skipped.length > 0 && !skippedNames.length)) parts.push({ key: "status.missing_share", args: [] });
+  if (skipped.length || missing) {
     if (tone === "ok") {
       tone = "warn";
       icon = "alert";

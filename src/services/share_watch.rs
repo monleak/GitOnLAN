@@ -3,10 +3,10 @@ use std::sync::atomic::Ordering;
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode};
-use crate::model::{LockInfo, Relation};
+use crate::model::{LockInfo, Presence, Relation};
 use crate::services::push;
 use crate::services::share_lock;
-use crate::services::share_probe::can_reach;
+use crate::services::share_probe::{self, FolderState, can_reach};
 use crate::util::{self, share_host, share_ref};
 
 #[derive(Clone, Debug)]
@@ -14,6 +14,7 @@ pub struct ShareSnapshot {
     pub url: String,
     pub host: String,
     pub reachable: bool,
+    pub presence: Presence,
     pub oid: String,
     pub relation: Option<Relation>,
     pub older_than: Option<String>,
@@ -105,16 +106,17 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
     let host = share_host(share);
     let lock = share_lock::read(share);
     if !can_reach(share) {
-        return empty(share, host, false, lock);
+        return blank(share, host, Presence::Unreachable, lock);
     }
     match push::fetch_share(ctx, share) {
-        Err(AppError::EmptyShare) => {
-            let mut row = empty(share, host, true, lock);
-            row.relation = Some(Relation::Empty);
-            return row;
-        }
-        Err(AppError::ShareUnreachable(_)) => return empty(share, host, false, lock),
-        Err(_) => return empty(share, host, true, lock),
+        Err(AppError::EmptyShare) => from_folder(share, host, lock),
+        Err(AppError::ShareUnreachable(_)) => blank(share, host, Presence::Unreachable, lock),
+        Err(AppError::Permission(_)) => blank(share, host, Presence::Denied, lock),
+        Err(_) => match share_probe::folder_state(share) {
+            FolderState::Missing => blank(share, host, Presence::Missing, lock),
+            FolderState::Denied => blank(share, host, Presence::Denied, lock),
+            _ => blank(share, host, Presence::Failed, lock),
+        },
         Ok(()) => describe(ctx, share, host, lock),
     }
 }
@@ -123,16 +125,18 @@ fn read_cached(ctx: &Ctx, share: &str) -> ShareSnapshot {
     let host = share_host(share);
     let lock = share_lock::read(share);
     if !can_reach(share) {
-        return empty(share, host, false, lock);
+        return blank(share, host, Presence::Unreachable, lock);
     }
-    describe(ctx, share, host, lock)
+    match share_probe::folder_state(share) {
+        FolderState::Missing => blank(share, host, Presence::Missing, lock),
+        FolderState::Denied => blank(share, host, Presence::Denied, lock),
+        _ => describe(ctx, share, host, lock),
+    }
 }
 
 fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> ShareSnapshot {
     let Ok(oid) = git::rev_parse(&ctx.git, &share_ref(share)) else {
-        let mut row = empty(share, host, true, lock);
-        row.relation = Some(Relation::Empty);
-        return row;
+        return from_folder(share, host, lock);
     };
     let tip = git::read_log(&ctx.git, &share_ref(share), Some(1), false)
         .ok()
@@ -142,6 +146,7 @@ fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> Sha
             url: share.to_string(),
             host,
             reachable: true,
+            presence: Presence::Reachable,
             oid,
             relation: None,
             older_than: None,
@@ -171,6 +176,7 @@ fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> Sha
             url: share.to_string(),
             host,
             reachable: true,
+            presence: Presence::Reachable,
             oid,
             relation: Some(Relation::Unrelated),
             older_than: None,
@@ -210,6 +216,7 @@ fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> Sha
         url: share.to_string(),
         host,
         reachable: true,
+        presence: Presence::Reachable,
         oid,
         relation,
         older_than: None,
@@ -231,11 +238,35 @@ fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> Sha
     }
 }
 
-fn empty(share: &str, host: String, reachable: bool, lock: Option<LockInfo>) -> ShareSnapshot {
+fn from_folder(share: &str, host: String, lock: Option<LockInfo>) -> ShareSnapshot {
+    match share_probe::folder_state(share) {
+        FolderState::Missing => blank(share, host, Presence::Missing, lock),
+        FolderState::Denied => blank(share, host, Presence::Denied, lock),
+        FolderState::Occupied => with_relation(share, host, lock, Relation::Occupied),
+        FolderState::Empty | FolderState::Repo => {
+            with_relation(share, host, lock, Relation::Empty)
+        }
+        FolderState::Unknown => blank(share, host, Presence::Failed, lock),
+    }
+}
+
+fn with_relation(
+    share: &str,
+    host: String,
+    lock: Option<LockInfo>,
+    relation: Relation,
+) -> ShareSnapshot {
+    let mut row = blank(share, host, Presence::Reachable, lock);
+    row.relation = Some(relation);
+    row
+}
+
+fn blank(share: &str, host: String, presence: Presence, lock: Option<LockInfo>) -> ShareSnapshot {
     ShareSnapshot {
         url: share.to_string(),
         host,
-        reachable,
+        reachable: presence == Presence::Reachable,
+        presence,
         oid: String::new(),
         relation: None,
         older_than: None,

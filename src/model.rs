@@ -95,9 +95,20 @@ pub enum ShareOutcome {
     Unreachable,
     Newer,
     Empty,
+    Missing,
+    Occupied,
     Unrelated,
     Locked(LockInfo),
     Failed(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Presence {
+    Reachable,
+    Unreachable,
+    Missing,
+    Denied,
+    Failed,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -108,6 +119,7 @@ pub enum Relation {
     Diverged,
     Empty,
     Unrelated,
+    Occupied,
 }
 
 impl Relation {

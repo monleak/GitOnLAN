@@ -8,7 +8,7 @@ use crate::model::{LockAction, LockInfo, ShareOutcome};
 use crate::services::commit::commit_index;
 use crate::services::project;
 use crate::services::push::{self, hold_lock};
-use crate::services::share_probe::can_reach;
+use crate::services::share_probe::{self, FolderState, can_reach};
 use crate::util;
 
 pub struct FirstReport {
@@ -83,25 +83,15 @@ pub fn seed_empty(
 }
 
 fn prepare_bare(ctx: &Ctx, share: &str) -> Result<(), AppError> {
-    let path = std::path::PathBuf::from(share.trim());
-    if !path.exists() || is_empty_dir(&path) {
-        return push::init_bare(ctx, share);
+    match share_probe::folder_state(share) {
+        FolderState::Empty => push::init_bare(ctx, share),
+        FolderState::Repo => Ok(()),
+        FolderState::Occupied => Err(AppError::ShareOccupied(share.to_string())),
+        FolderState::Denied => Err(AppError::Permission(share.to_string())),
+        FolderState::Missing | FolderState::Unknown => {
+            Err(AppError::ShareMissing(share.to_string()))
+        }
     }
-    if is_bare_repo(&path) {
-        return Ok(());
-    }
-    Err(AppError::ShareOccupied(share.to_string()))
-}
-
-fn is_empty_dir(path: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(path) else {
-        return false;
-    };
-    entries.flatten().next().is_none()
-}
-
-fn is_bare_repo(path: &Path) -> bool {
-    path.join("HEAD").is_file() && path.join("objects").is_dir() && path.join("refs").is_dir()
 }
 
 fn write_meta(project: &Path, patterns: &[String]) -> Result<(), AppError> {
@@ -138,6 +128,14 @@ pub fn publish(
     share: &str,
     choice: &dyn Fn(&str, &LockInfo) -> LockAction,
 ) -> ShareOutcome {
+    match share_probe::folder_state(share) {
+        FolderState::Missing | FolderState::Unknown => return ShareOutcome::Missing,
+        FolderState::Denied => {
+            return ShareOutcome::Failed(AppError::Permission(share.to_string()).to_string());
+        }
+        FolderState::Occupied => return ShareOutcome::Occupied,
+        FolderState::Empty | FolderState::Repo => {}
+    }
     if let Err(err) = push::init_bare(ctx, share) {
         return push::outcome_from(err);
     }

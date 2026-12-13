@@ -3,7 +3,7 @@ use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, classify};
 use crate::model::{LockAction, LockInfo, ShareOutcome};
 use crate::services::share_lock::{self, ShareLock};
-use crate::services::share_probe::can_reach;
+use crate::services::share_probe::{self, FolderState, can_reach};
 use crate::util::{self, share_ref};
 
 pub struct PushReport {
@@ -68,7 +68,7 @@ pub fn push_one(
     if lease.is_none() {
         match fetch_share(ctx, share) {
             Ok(()) => {}
-            Err(AppError::EmptyShare) => return ShareOutcome::Empty,
+            Err(AppError::EmptyShare) => return empty_outcome(share),
             Err(err) => return outcome_from(err),
         }
         match compare_before_push(ctx, share) {
@@ -143,6 +143,18 @@ pub fn fetch_share(ctx: &Ctx, share: &str) -> Result<(), AppError> {
     } else {
         ctx.log.line(&format!("{share}\tfetch\t{}", output.code));
         Err(classify(share, &output))
+    }
+}
+
+fn empty_outcome(share: &str) -> ShareOutcome {
+    match share_probe::folder_state(share) {
+        FolderState::Missing => ShareOutcome::Missing,
+        FolderState::Occupied => ShareOutcome::Occupied,
+        FolderState::Denied => {
+            ShareOutcome::Failed(AppError::Permission(share.to_string()).to_string())
+        }
+        FolderState::Unknown => ShareOutcome::Failed(String::new()),
+        FolderState::Empty | FolderState::Repo => ShareOutcome::Empty,
     }
 }
 

@@ -8,7 +8,9 @@ use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitRunner};
 use crate::log::Logger;
-use crate::model::{AttachGroup, CommitKind, FileStatus, LockAction, Relation, ShareOutcome, Side};
+use crate::model::{
+    AttachGroup, CommitKind, FileStatus, LockAction, Presence, Relation, ShareOutcome, Side,
+};
 use crate::paths::AppPaths;
 use crate::services::attach;
 use crate::services::commit;
@@ -127,6 +129,7 @@ fn first_copy_then_attach_hides_gitonlan() {
     fs::create_dir_all(project.join("bin")).unwrap();
     fs::write(project.join("src").join("App.cs"), "class App {}\r\n").unwrap();
     fs::write(project.join("bin").join("App.exe"), "binary").unwrap();
+    fs::create_dir_all(&share).unwrap();
     project::bind(&ctx, &project).unwrap();
     assert!(project::add_share(&ctx, &share.to_string_lossy()));
 
@@ -349,6 +352,7 @@ fn master_pushes_to_share_main_without_rename() {
     assert!(matches!(report.items[0].1, ShareOutcome::Unrelated));
     assert_eq!(git::repo_info(&ctx.git).branch, "master");
     let empty = root.join("empty.git");
+    fs::create_dir_all(&empty).unwrap();
     let seeded =
         first_commit::seed_empty(&ctx, &empty.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
     assert!(matches!(seeded, ShareOutcome::Pushed));
@@ -376,14 +380,47 @@ fn empty_share_is_not_created_by_push() {
     let share = root.join("missing.git");
     project::add_share(&ctx, &share.to_string_lossy());
     let row = watched(&ctx);
-    assert_eq!(row.relation, Some(Relation::Empty));
+    assert_eq!(row.presence, Presence::Missing);
+    assert!(row.relation.is_none());
+    assert!(!row.reachable);
     assert!(matches!(
         push::push_one(&ctx, &share.to_string_lossy(), "main", None, &|_, _| {
             LockAction::Skip
         }),
-        ShareOutcome::Empty
+        ShareOutcome::Missing
     ));
     assert!(!share.exists());
+    project::remove_share(&ctx, &share.to_string_lossy());
+    let blank = root.join("blank");
+    fs::create_dir_all(&blank).unwrap();
+    project::add_share(&ctx, &blank.to_string_lossy());
+    let row = watched(&ctx);
+    assert_eq!(row.presence, Presence::Reachable);
+    assert_eq!(row.relation, Some(Relation::Empty));
+    assert!(matches!(
+        push::push_one(&ctx, &blank.to_string_lossy(), "main", None, &|_, _| {
+            LockAction::Skip
+        }),
+        ShareOutcome::Empty
+    ));
+    assert!(!blank.join("HEAD").exists());
+    project::remove_share(&ctx, &blank.to_string_lossy());
+    let bare = root.join("bare.git");
+    init_bare(&ctx, &bare);
+    project::add_share(&ctx, &bare.to_string_lossy());
+    let row = watched(&ctx);
+    assert_eq!(row.presence, Presence::Reachable);
+    assert_eq!(row.relation, Some(Relation::Empty));
+    project::remove_share(&ctx, &bare.to_string_lossy());
+    let published =
+        first_commit::publish(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip);
+    assert!(matches!(published, ShareOutcome::Missing));
+    assert!(!share.exists());
+    let err = first_commit::seed_empty(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip)
+        .unwrap_err();
+    assert!(matches!(err, AppError::ShareMissing(_)));
+    assert!(!share.exists());
+    fs::create_dir_all(&share).unwrap();
     let outcome =
         first_commit::seed_empty(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip).unwrap();
     assert!(matches!(outcome, ShareOutcome::Pushed));
@@ -391,6 +428,16 @@ fn empty_share_is_not_created_by_push() {
     let occupied = root.join("occupied");
     fs::create_dir_all(&occupied).unwrap();
     fs::write(occupied.join("note.txt"), "nope").unwrap();
+    project::add_share(&ctx, &occupied.to_string_lossy());
+    let row = watched(&ctx);
+    assert_eq!(row.presence, Presence::Reachable);
+    assert_eq!(row.relation, Some(Relation::Occupied));
+    assert!(matches!(
+        push::push_one(&ctx, &occupied.to_string_lossy(), "main", None, &|_, _| {
+            LockAction::Skip
+        }),
+        ShareOutcome::Occupied
+    ));
     let err = first_commit::seed_empty(&ctx, &occupied.to_string_lossy(), &|_, _| LockAction::Skip)
         .unwrap_err();
     assert!(matches!(err, AppError::ShareOccupied(_)));
@@ -410,6 +457,7 @@ fn push_points_each_share_at_the_new_commit() {
     commit_file(&ctx, Path::new("a.txt"), "a\n");
     let first = git::rev_parse(&ctx.git, "HEAD").unwrap();
     let share_path = share.to_string_lossy().to_string();
+    fs::create_dir_all(&share).unwrap();
     project::add_share(&ctx, &share_path);
     let seeded = first_commit::seed_empty(&ctx, &share_path, &|_, _| LockAction::Skip).unwrap();
     assert!(matches!(seeded, ShareOutcome::Pushed));
@@ -759,6 +807,7 @@ fn project_with_share(name: &str, git: &Path) -> (PathBuf, Arc<Ctx>, PathBuf) {
     let project = root.join("project");
     let share = root.join("share.git");
     fs::create_dir_all(project.join("src")).unwrap();
+    fs::create_dir_all(&share).unwrap();
     fs::write(project.join("src").join("App.cs"), "class App {}\r\n").unwrap();
     project::bind(&ctx, &project).unwrap();
     assert!(project::add_share(&ctx, &share.to_string_lossy()));
