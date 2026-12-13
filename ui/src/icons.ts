@@ -14,7 +14,6 @@ import {
   HardDrive,
   History,
   Info,
-  Leaf,
   Link,
   Lock,
   LockOpen,
@@ -110,10 +109,6 @@ function draw(node: IconNode) {
 
 export function glyph(name: Glyph) {
   return draw(glyphs[name]).outerHTML;
-}
-
-export function brandIcon() {
-  return draw(Leaf).outerHTML;
 }
 
 export function captionIcon(icon: "min" | "max" | "restore" | "close") {

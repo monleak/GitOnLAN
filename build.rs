@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=icons/icon.ico");
     let windows = tauri_build::WindowsAttributes::new()
         .app_manifest(include_str!("app.manifest"))
         .window_icon_path("icons/icon.ico");

@@ -566,7 +566,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P1 · Service · Chưa
 - **Cho:** Tạo nhánh thử, lưu vài lần, chuyển về main khi file đang sửa sẽ bị đè, rồi gộp.
-- **Kỳ vọng:** Tên nhánh lưu đúng chữ đã gõ. Bị đè file thì ở nguyên nhánh, câu theo ngôn ngữ. Gộp hỏi tên hai nhánh và chỉ chạy sau khi gõ đúng `confirm`. Đưa lên ổ là chuyển main, gộp, rồi đẩy.
+- **Kỳ vọng:** Tên nhánh lưu đúng chữ đã gõ. Ô tên nhánh trống sau khi tạo, chuyển, hoặc gộp xong. Bị đè file thì ở nguyên nhánh, câu theo ngôn ngữ, ô giữ chữ đã gõ. Gộp hỏi tên hai nhánh và chỉ chạy sau khi gõ đúng `confirm`. Đưa lên ổ là **Chuyển** trên `main`, gộp nhánh thử, rồi đẩy.
 
 #### N2. Hoàn một lần lưu
 

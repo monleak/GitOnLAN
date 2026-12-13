@@ -3,7 +3,8 @@ import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from
 import * as api from "./api";
 import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, ProjectNode, PullSource, ShareRow, Snapshot, WorkFile } from "./api";
 import { clearCode, codeLines, flushCode, mountCode } from "./codeview";
-import { brandIcon, captionIcon, flagCn, flagGb, flagVi, glyph, type Glyph } from "./icons";
+import appIcon from "../../GitOnLAN.png";
+import { captionIcon, flagCn, flagGb, flagVi, glyph, type Glyph } from "./icons";
 
 type Tab = "changes" | "history" | "shares";
 type Tone = "ok" | "info" | "warn" | "bad";
@@ -464,7 +465,11 @@ function build() {
 function rail(snap: Snapshot) {
   const node = el("aside", "rail");
   const mark = el("div", "mark");
-  mark.innerHTML = brandIcon();
+  const logo = document.createElement("img");
+  logo.src = appIcon;
+  logo.alt = "";
+  logo.draggable = false;
+  mark.append(logo);
   node.append(mark);
   if (snap.repo.hasCommit) {
     node.append(nav("changes", glyph("file"), s()["tab.changes"]), nav("history", glyph("history"), s()["tab.history"]), nav("shares", glyph("drive"), s()["tab.shares"]));
@@ -3271,74 +3276,132 @@ async function conflictDialog(kind: string, files: ConflictFile[], gateId: numbe
 async function branchDialog() {
   let note = "";
   let draft = "";
+  let working = false;
   let branches = await api.loadBranches();
   await modal(false, (dialog, close) => {
-    const paintDialog = () => {
+    dialog.classList.add("branch");
+    const blocked = () => working || ui.busy;
+    let drawn = false;
+
+    function paintDialog() {
+      if (drawn && !dialog.isConnected) return;
+      drawn = true;
       dialog.replaceChildren();
       dialog.append(title(s()["toolbar.branch"]));
       const body = el("div", "body");
-      body.append(el("p", "", s()["branch.intro"]));
-      const field = el("label", "field");
-      field.append(caption(s()["branch.name"], true));
+      body.append(el("p", "note", s()["branch.intro"]));
       const input = document.createElement("input");
       input.className = "line";
-      input.setAttribute("aria-required", "true");
       input.value = draft;
-      field.append(input);
-      body.append(field);
-      if (note) body.append(el("p", "note", note));
-      for (const item of branches) {
-        const marked = item.name === draft;
-        const row = el("button", marked || (item.current && !draft) ? "row on" : "row");
-        row.type = "button";
-        row.append(el("span", "path", item.name));
-        if (item.current) row.append(el("span", "meta", s()["branch.current"]));
-        row.addEventListener("click", () => { draft = item.name; paintDialog(); });
-        body.append(row);
-      }
-      const reload = async () => {
-        branches = await api.loadBranches();
-        note = "";
-        await loadSnap();
-        paintDialog();
-      };
-      const named = () => input.value.trim();
-      const fail = (err: unknown) => { note = explain(err).text; draft = input.value; paintDialog(); };
-      const off = !draft.trim() || ui.busy;
-      const switchBtn = button("btn", s()["branch.switch"], () => { const name = named(); if (name) void api.switchBranch(name).then(reload).catch(fail); }, off, "switch");
-      const mergeBtn = button("btn", s()["branch.merge"], () => { draft = input.value; void mergeNamed(named(), paintDialog, (text) => { note = text; paintDialog(); }); }, off, "merge");
-      const createBtn = button("primary", s()["branch.create"], () => { const name = named(); if (name) void api.createBranch(name).then(reload).catch(fail); }, off, "plus");
+      input.disabled = blocked();
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.autocapitalize = "off";
+      input.setAttribute("aria-required", "true");
+      const field = el("label", "field");
+      field.append(caption(s()["branch.name"], true), input);
+      const createBtn = button("primary", s()["branch.create"], () => { startCreate(); }, !draft.trim() || blocked(), "plus");
       input.addEventListener("input", () => {
         draft = input.value;
-        const blocked = !draft.trim() || ui.busy;
-        switchBtn.disabled = blocked;
-        mergeBtn.disabled = blocked;
-        createBtn.disabled = blocked;
+        createBtn.disabled = !input.value.trim() || blocked();
       });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        startCreate();
+      });
+      const create = el("div", "branch-create");
+      create.append(field, createBtn);
+      body.append(create);
+      if (note) body.append(el("p", "branch-error", note));
+      body.append(el("div", "branch-head", s()["branch.list"]));
+      const list = el("div", "branch-list");
+      const ordered = [...branches].sort((a, b) => Number(b.current) - Number(a.current));
+      if (!ordered.length) list.append(el("div", "empty", s()["branch.empty"]));
+      for (const item of ordered) {
+        const row = el("div", item.current ? "branch-row on" : "branch-row");
+        const id = el("div", "branch-id");
+        const mark = el("span", item.current ? "ico on" : "ico");
+        mark.innerHTML = glyph("branch");
+        const name = el("span", "path mono", item.name);
+        name.title = item.name;
+        id.append(mark, name);
+        row.append(id);
+        if (item.current) row.append(el("span", "tag ok", s()["branch.current"]));
+        else {
+          const actions = el("div", "branch-actions");
+          actions.append(
+            button("btn", s()["branch.switch"], () => { void run(() => api.switchBranch(item.name)); }, blocked(), "switch"),
+            button("btn", s()["branch.merge"], () => { merge(item.name); }, blocked(), "merge"),
+          );
+          row.append(actions);
+        }
+        list.append(row);
+      }
+      body.append(list);
       dialog.append(body, dialogFooter([
         button("btn", s()["common.close"], () => close("ok"), false, "x"),
-        switchBtn,
-        mergeBtn,
-        createBtn,
       ]));
-      focusLater(input);
-    };
+      if (!blocked()) focusLater(input);
+
+      function startCreate() {
+        const name = input.value.trim();
+        draft = input.value;
+        if (!name || blocked()) return;
+        void run(() => api.createBranch(name));
+      }
+    }
+
+    async function after(ok: boolean, err?: unknown) {
+      if (ok) {
+        draft = "";
+        note = "";
+      } else if (err) note = explain(err).text;
+      try {
+        branches = await api.loadBranches();
+        await loadSnap();
+      } catch (loadErr) {
+        if (!note) note = explain(loadErr).text;
+      }
+      working = false;
+      paintDialog();
+    }
+
+    async function run(job: () => Promise<void>) {
+      if (blocked()) return;
+      working = true;
+      note = "";
+      paintDialog();
+      try {
+        await job();
+        await after(true);
+      } catch (err) {
+        await after(false, err);
+      }
+    }
+
+    function merge(name: string) {
+      if (!name || blocked()) return;
+      working = true;
+      note = "";
+      paintDialog();
+      void confirmTyped(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], "merge").then(async (yes) => {
+        if (!yes) {
+          working = false;
+          paintDialog();
+          return;
+        }
+        try {
+          await api.mergeBranch(name);
+          await after(true);
+        } catch (err) {
+          await after(false, err);
+        }
+      });
+    }
+
     paintDialog();
   });
-}
-
-async function mergeNamed(name: string, paint: () => void, fail: (text: string) => void) {
-  if (!name) return;
-  const yes = await confirmTyped(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], "merge");
-  if (!yes) return;
-  try {
-    await api.mergeBranch(name);
-    await loadSnap();
-    paint();
-  } catch (err) {
-    fail(explain(err).text);
-    paint();
-  }
 }
 
 async function onGate(payload: { kind: string; id: number; share?: string; machine?: string; user?: string; started?: string; conflict?: string; files?: ConflictFile[] }) {

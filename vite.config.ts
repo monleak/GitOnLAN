@@ -1,4 +1,8 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+
+const repo = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   root: "ui",
@@ -11,5 +15,6 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    fs: { allow: [repo] },
   },
 });

@@ -117,7 +117,7 @@ Vạch chia danh sách và diff kéo được. Mỗi bên có bề rộng tối 
 │ VI └────────────────────────────────────────────────────────────────────┘
 ```
 
-Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: ô bo góc, nền `#0ea968`. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, chữ mono ngắn `VI`, `中`, hoặc `EN`. Thẻ ngôn ngữ có ba dòng, mỗi dòng một cờ cạnh tên: Việt Nam, Trung Quốc, Anh.
+Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: `GitOnLAN.png`, ô bo góc 10px. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, chữ mono ngắn `VI`, `中`, hoặc `EN`. Thẻ ngôn ngữ có ba dòng, mỗi dòng một cờ cạnh tên: Việt Nam, Trung Quốc, Anh.
 
 Ba nút ray chỉ hiện khi thư mục chương trình đang mở đã có lịch sử. Chưa có lịch sử thì ray chỉ còn dấu và ngôn ngữ. Vùng chính là màn bắt đầu, mục [Khi chưa có lịch sử](#khi-chưa-có-lịch-sử). File này vẫn gọi ba chỗ đó là tab.
 
@@ -529,13 +529,16 @@ Bảng commit sẽ rời nhánh: câu mô tả, tên người, lúc. Rồi nút 
 
 Một câu trên cùng: nhánh là chỗ thử trên máy này, ổ chung chỉ nhận `main`.
 
-Ô **Tên nhánh** ở trên, nhãn có dấu `*` đỏ. Trống thì ba nút việc tắt. Bảng nhánh đang có ở dưới. Nhánh hiện tại được đánh dấu.
+Ô **Tên nhánh** và nút **Tạo và chuyển** nằm cùng một hàng. Nhãn ô có dấu `*` đỏ. Trống thì nút tắt. Enter trong ô chạy tạo khi đã có tên. Tên không dịch, lưu đúng chữ đã gõ. Bấm một dòng nhánh không điền tên vào ô.
 
-- **Tạo và chuyển.** Tên không dịch, lưu đúng chữ đã gõ. Trống thì nút tắt.
+Dưới là tiêu đề **Nhánh đang có** và bảng trong khung. Nhánh hiện tại đứng đầu, nền `#e8f4ee`, nhãn đang đứng, không có nút việc. Mỗi nhánh khác có **Chuyển** và **Gộp vào nhánh hiện tại** ngay trên dòng.
+
 - **Chuyển.** Git từ chối vì sẽ đè file đang sửa thì hiện câu theo ngôn ngữ đang chọn, nhánh không đổi.
 - **Gộp vào nhánh hiện tại.** Hỏi một lần, câu hỏi ghi tên hai nhánh. Ô gõ được focus, nút gộp tắt cho tới khi đúng chữ `confirm`. Esc là **Huỷ**. Trùng file thì cùng hộp thoại trùng file.
 
-Đưa phần thử lên ổ chung là ba bước trong cùng hộp thoại này và thanh đầu: chuyển về `main`, gộp nhánh thử vào, rồi **Đẩy**.
+Tạo, chuyển, hoặc gộp xong thì ô tên nhánh trống lại. Việc chưa xong thì câu lỗi hiện trong hộp thoại và ô giữ chữ đã gõ. Huỷ lúc hỏi gộp thì ô cũng giữ nguyên. **Đóng** và Esc đóng hộp thoại.
+
+Đưa phần thử lên ổ chung: **Chuyển** trên `main`, **Gộp vào nhánh hiện tại** trên nhánh thử, rồi **Đẩy**.
 
 ### Trùng file khi gộp
 
@@ -601,7 +604,8 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 | Ba tab | Ba nút trên ray |
 | Nhánh | Chip trên thanh |
 | Danh sách commit | Dòng hai hàng: câu mô tả bằng Inter, phía dưới là người, giờ, và mã bằng mono |
-| Bảng file, ổ, nhánh, file trùng | Dòng chọn cả hàng. Hàng đang chọn dùng nền `#e8f4ee` |
+| Bảng file, ổ, file trùng | Dòng chọn cả hàng. Hàng đang chọn dùng nền `#e8f4ee` |
+| Danh sách nhánh | Nhánh đang đứng dùng nền `#e8f4ee`. Nút việc nằm trên dòng |
 | Nhóm file sẽ gửi, giữ riêng, ba nhóm lúc ghép | Tiêu đề nhóm Space Grotesk, rồi các dòng |
 | File bỏ qua | Dòng có ô chọn. Mẫu file là mono, không dịch |
 | Diff | Khối mono trên sàn `#f1f5f1`, rãnh số dòng. Ô rộng từ 840px thì hai cột trước và sau, hẹp hơn thì một cột. Dòng thêm nền `#b7e4c9`. Dòng mất nền `#f0cfc4`. Token có màu trong ô diff. Đoạn chữ đổi trong dòng được tô đậm hơn |
