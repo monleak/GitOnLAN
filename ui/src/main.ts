@@ -515,7 +515,7 @@ function header(snap: Snapshot) {
   bindTitle(titles, () => { if (!ui.busy) folderPop(titles); });
   const tools = el("div", "tools");
   const row = el("div", "tool-row");
-  row.append(branchChip(snap), countChip("pull", snap), countChip("push", snap), windowButtons());
+  row.append(branchChip(snap), windowButtons());
   tools.append(row);
   node.append(titles, el("div", "title-gap"), tools);
   return node;
@@ -527,26 +527,6 @@ function branchChip(snap: Snapshot) {
   button.append(chipIcon("branch"), el("span", "label", snap.repo.branch || s()["toolbar.branch"]));
   button.disabled = ui.busy || !snap.repo.hasCommit || snap.repo.foreign;
   button.addEventListener("click", () => { void branchDialog(); });
-  return button;
-}
-
-function countChip(kind: "pull" | "push", snap: Snapshot) {
-  const count = kind === "pull" ? snap.incoming : snap.outgoing;
-  const text = count && count > 0
-    ? fmt(s()[kind === "pull" ? "toolbar.pull_n" : "toolbar.push_n"], [String(count)])
-    : s()[kind === "pull" ? "toolbar.pull" : "toolbar.push"];
-  const button = el("button", "chip mono");
-  button.type = "button";
-  button.append(chipIcon(kind === "pull" ? "down" : "up"));
-  if (count && count > 0) button.append(el("span", "dot"));
-  button.append(el("span", "label", text));
-  const enabled = onMain(snap) && snap.shares.length > 0 && !ui.busy;
-  button.disabled = !enabled;
-  if (kind === "push") {
-    const hint = s()["toolbar.push_where"];
-    button.title = snap.watchWhen ? `${hint} · ${fmt(s()["shares.last_read"], [snap.watchWhen])}` : hint;
-  } else if (snap.watchWhen) button.title = fmt(s()["shares.last_read"], [snap.watchWhen]);
-  button.addEventListener("click", () => { if (kind === "pull") void guard(choosePull); else void showTab("shares"); });
   return button;
 }
 
@@ -1937,7 +1917,7 @@ async function overwrite(row: ShareRow | undefined) {
       focusLater(dialog.querySelectorAll("button")[0] as HTMLButtonElement);
     });
     if (choice !== "ok") return;
-    const again = await ask(fmt(s()["overwrite.confirm"], [plan.host]), s()["overwrite.do"], s()["common.cancel"], false, false, "alert");
+    const again = await confirmTyped(fmt(s()["overwrite.confirm"], [plan.host]), s()["overwrite.do"], "alert");
     if (!again) return;
     try {
       await runBusy(s()["shares.overwrite"], () => api.runOverwrite(), true);
@@ -2927,6 +2907,57 @@ function showError(err: unknown) {
   return alert(info.text, extra);
 }
 
+const CONFIRM_WORD = "confirm";
+
+function confirmHint() {
+  const raw = s()["confirm.type"] || "Type {0} to confirm.";
+  const parts = raw.split("{0}");
+  const node = el("span", "cap");
+  if (parts.length === 1) {
+    node.append(document.createTextNode(raw), el("code", "", CONFIRM_WORD));
+  } else {
+    parts.forEach((part, index) => {
+      if (part) node.append(document.createTextNode(part));
+      if (index < parts.length - 1) node.append(el("code", "", CONFIRM_WORD));
+    });
+  }
+  const mark = el("span", "req", "*");
+  mark.setAttribute("aria-hidden", "true");
+  node.append(mark);
+  return node;
+}
+
+function confirmTyped(text: string, ok: string, okIcon: Glyph) {
+  return modal(false, (dialog, close) => {
+    dialog.append(title(s()["app.title"] || "GitOnLAN"));
+    const body = el("div", "body");
+    body.append(el("p", "", text));
+    const field = el("label", "field");
+    field.append(confirmHint());
+    const input = document.createElement("input");
+    input.className = "line";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.autocapitalize = "off";
+    input.placeholder = CONFIRM_WORD;
+    input.setAttribute("aria-required", "true");
+    field.append(input);
+    body.append(field);
+    const tone = okIcon === "alert" || okIcon === "unlock" ? "btn danger" : "btn";
+    const okBtn = button(tone, ok, () => close("ok"), true, okIcon);
+    const cancelBtn = button("btn", s()["common.cancel"], () => close("cancel"), false, "x");
+    const matched = () => input.value.trim() === CONFIRM_WORD;
+    input.addEventListener("input", () => { okBtn.disabled = !matched(); });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (matched()) close("ok");
+    });
+    dialog.append(body, dialogFooter([okBtn, cancelBtn]));
+    focusLater(input);
+  }).then((value) => value === "ok");
+}
+
 function ask(text: string, ok: string, cancel: string, defOk: boolean, primary: boolean, okIcon: Glyph = "check", cancelIcon: Glyph = "x") {
   return modal(false, (dialog, close) => {
     dialog.append(title(s()["app.title"] || "GitOnLAN"));
@@ -3083,6 +3114,10 @@ async function pullDialog(preview: Preview | null) {
       focusLater(care ? later : accept);
     });
     if (choice !== "ok") return;
+    if (currentPreview.unpushed > 0) {
+      const yes = await confirmTyped(fmt(s()["pull.merge"], [String(currentPreview.unpushed), s()["msg.merge_share"]]), s()["pull.accept"], "merge");
+      if (!yes) continue;
+    }
     try {
       const result = await runBusy(fmt(s()["foot.pulling"], [currentPreview.host]), () => api.applyPull());
       await loadSnap();
@@ -3294,7 +3329,7 @@ async function branchDialog() {
 
 async function mergeNamed(name: string, paint: () => void, fail: (text: string) => void) {
   if (!name) return;
-  const yes = await ask(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], s()["common.cancel"], false, false, "merge");
+  const yes = await confirmTyped(fmt(s()["branch.merge.ask"], [name, current().repo.branch || "main"]), s()["branch.merge"], "merge");
   if (!yes) return;
   try {
     await api.mergeBranch(name);

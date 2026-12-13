@@ -528,7 +528,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P0 · Service · Chưa
 - **Cho:** Máy chưa có commit riêng. Lần khác máy có commit chưa đẩy và vài file sửa không đụng bản mới.
-- **Kỳ vọng:** Chưa có commit riêng thì fast-forward. Có commit riêng thì gộp với tên đang chọn rồi đẩy các ổ tới được. Chỉ stash file đụng. File khác ở lại thư mục.
+- **Kỳ vọng:** Chưa có commit riêng thì fast-forward. Có commit riêng thì hộp thoại yêu cầu gõ đúng `confirm` trước khi gộp với tên đang chọn rồi đẩy các ổ tới được. Gõ sai hoặc Huỷ thì chưa gộp. Chỉ stash file đụng. File khác ở lại thư mục.
 
 #### P6. Trùng file, ba việc
 
@@ -552,7 +552,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P0 · Service · Chưa
 - **Cho:** Ổ lệch hai hướng. Mở ghi đè, xác nhận lần hai. Lần khác mã trên ổ đổi sau khi đã liệt kê.
-- **Kỳ vọng:** Nút không đứng cạnh lưu hay lấy về. Cả hai lần mặc định và Esc là Huỷ. Khớp mã thì force-with-lease đúng mã đã xem. Khác mã thì dừng và tải lại, không ghi.
+- **Kỳ vọng:** Nút không đứng cạnh lưu hay lấy về. Cả hai lần mặc định và Esc là Huỷ. Lần hai nút Ghi đè tắt cho tới khi gõ đúng `confirm`. Gõ sai hoặc Huỷ thì chưa ghi. Khớp mã thì force-with-lease đúng mã đã xem. Khác mã thì dừng và tải lại, không ghi.
 
 ### Nhánh và lịch sử
 
@@ -566,7 +566,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P1 · Service · Chưa
 - **Cho:** Tạo nhánh thử, lưu vài lần, chuyển về main khi file đang sửa sẽ bị đè, rồi gộp.
-- **Kỳ vọng:** Tên nhánh lưu đúng chữ đã gõ. Bị đè file thì ở nguyên nhánh, câu theo ngôn ngữ. Gộp hỏi tên hai nhánh. Đưa lên ổ là chuyển main, gộp, rồi đẩy.
+- **Kỳ vọng:** Tên nhánh lưu đúng chữ đã gõ. Bị đè file thì ở nguyên nhánh, câu theo ngôn ngữ. Gộp hỏi tên hai nhánh và chỉ chạy sau khi gõ đúng `confirm`. Đưa lên ổ là chuyển main, gộp, rồi đẩy.
 
 #### N2. Hoàn một lần lưu
 
@@ -586,7 +586,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 |---|---|---|---|---|
 | U1 | P0 | Giao diện | Chưa | Nút lưu và form |
 | U2 | P1 | Giao diện | Chưa | Ba ngôn ngữ, chữ không dịch |
-| U3 | P0 | Giao diện | Chưa | Hai con số và dải trạng thái |
+| U3 | P0 | Giao diện | Chưa | Dải trạng thái và số trên tab Ổ chung |
 | U4 | P1 | Giao diện | Chưa | Cửa sổ hẹp và diff |
 | U5 | P1 | Service | Chưa | Đường dẫn ổ |
 | U6 | P1 | Giao diện | Chưa | Việc đang chạy |
@@ -604,11 +604,11 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 - **Cho:** Đổi vi, zh-CN, en khi một hộp thoại đang mở. Lần đầu Windows là vi, zh, en, và ngôn ngữ khác.
 - **Kỳ vọng:** Chữ trên cửa sổ và hộp đổi ngay. Đường dẫn, tên file, code, tên người, tên nhánh, message cũ giữ nguyên. Lần đầu: nhóm zh dùng tiếng Trung, en dùng tiếng Anh, còn lại tiếng Việt.
 
-#### U3. Hai con số và dải trạng thái
+#### U3. Dải trạng thái và số trên tab Ổ chung
 
 - **Pri / lớp / test:** P0 · Giao diện · Chưa
 - **Cho:** Chưa đọc được ổ. Số bằng 0. Đọc lỗi. Nhiều việc cố định cùng lúc.
-- **Kỳ vọng:** Chưa đọc được thì không hiện số, không bịa 0. Bằng 0 thì giấu số, chữ nút còn. Đọc lỗi giữ số cũ. Mỗi việc một dòng, đóng được tới khi tình trạng đổi. Kết quả vừa xong là toast, không chiếm dải.
+- **Kỳ vọng:** Thanh đầu không có Lấy về hay Đẩy. Chưa đọc được thì dải không bịa số 0. Bằng 0 thì dải không có dòng lần lưu mới, nút Đẩy trên tab Ổ chung không kèm số. Đọc lỗi giữ số cũ. Mỗi việc một dòng, đóng được tới khi tình trạng đổi. Kết quả vừa xong là toast, không chiếm dải.
 
 #### U4. Cửa sổ hẹp và diff
 
@@ -687,7 +687,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 | Xem trước, có file sẽ trùng hoặc đang sửa | Để sau | Để sau |
 | Khoá | Bỏ qua ổ này | Bỏ qua ổ này |
 | Mở khoá | Không mở | Không mở |
-| Cập nhật ổ cũ, ghi đè cả hai lần, bỏ thay đổi, hoàn, gộp nhánh, bỏ ổ, tạo trên ổ trống | Huỷ | Huỷ |
+| Cập nhật ổ cũ, ghi đè cả hai lần, bỏ thay đổi, hoàn, gộp nhánh, gộp hai bên lúc lấy về, bỏ ổ, tạo trên ổ trống | Huỷ | Huỷ |
 | Đổi tên nhánh thành main | Đổi tên | Để sau |
 | Mở thư mục gốc của repo lớn hơn | Mở thư mục gốc | Huỷ |
 

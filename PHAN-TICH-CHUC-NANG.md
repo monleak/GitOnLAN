@@ -215,7 +215,7 @@ Một ổ lỗi không chặn các ổ còn lại. Trước khi ghi, app lấy k
 
 Ổ có bản mới là chuyện thường ngày: hai người cùng gửi trong một buổi thì người gửi sau gặp ngay, trước khi commit của họ được tạo. Thay đổi vẫn nằm trong thư mục, form giữ nguyên. App mở màn [Lấy bản về](#lấy-bản-về). Đồng ý thì app lấy bản trên ổ về, rồi người dùng gửi lại. Để sau thì chưa có commit mới.
 
-Nếu một ổ nhận commit của máy khác sau lúc kiểm tra và trước lúc đẩy, commit vừa tạo vẫn nằm trên máy. App mở cùng màn lấy bản về. Đồng ý thì app gộp bản trên ổ với bản của máy này, rồi đẩy tiếp. Để sau thì chưa có gì lên ổ đó, và cửa sổ chính vẫn báo số commit chưa đẩy.
+Nếu một ổ nhận commit của máy khác sau lúc kiểm tra và trước lúc đẩy, commit vừa tạo vẫn nằm trên máy. App mở cùng màn lấy bản về. Đồng ý khi máy này có lần lưu chưa đẩy thì hộp thoại tiếp theo yêu cầu gõ chữ `confirm` trước khi app gộp bản trên ổ với bản của máy này, rồi đẩy tiếp. Gõ sai hoặc huỷ thì chưa gộp. Để sau thì chưa có gì lên ổ đó, và cửa sổ chính vẫn báo số commit chưa đẩy.
 
 ### Khoá khi ghi lên ổ chung
 
@@ -269,7 +269,7 @@ Người dùng còn thay đổi chưa gửi: app nói rõ trước. File giữ r
 
 Không có nút ghi một phần. Muốn nhận bản đó thì nhận đủ những gì màn xem trước đã liệt kê.
 
-Máy này chưa có commit riêng thì lấy về chỉ là tiến lên bản mới. Máy này có commit chưa đẩy thì app gộp hai bên bằng một commit gộp, ghi tên người đang chọn, rồi đẩy bản gộp lên các ổ tới được. Cả hai trường hợp đều qua cùng màn xem trước.
+Máy này chưa có commit riêng thì lấy về chỉ là tiến lên bản mới. Máy này có commit chưa đẩy thì sau khi đồng ý, hộp thoại yêu cầu gõ đúng chữ `confirm`. Chữ này không dịch. Đúng chữ thì app gộp hai bên bằng một commit gộp, ghi tên người đang chọn, rồi đẩy bản gộp lên các ổ tới được. Gõ sai hoặc huỷ thì chưa gộp. Cả hai trường hợp đều qua cùng màn xem trước.
 
 Chỗ hai bên sửa trùng thì xử lý theo mục [Trùng file khi gộp](#trùng-file-khi-gộp).
 
@@ -298,7 +298,7 @@ Hai ổ lệch nhau thì không ổ nào là mới nhất, app không cập nh�
 
 Dành cho trường hợp xấu, khi bản trên ổ sai và không nên gộp vào. Chỉ mở được từ màn kiểm tra các ổ, trên một ổ đang lệch hai hướng với máy này. Không nằm cạnh nút gửi hay nút lấy về.
 
-Bản trên máy này thay thế nhánh trên ổ chung. App liệt kê các commit trên ổ sẽ bị đưa ra khỏi nhánh, nút riêng, xác nhận lần hai. Không chạy nếu người dùng chưa xác nhận. Ghi đè cũng phải giữ khoá của ổ đó.
+Bản trên máy này thay thế nhánh trên ổ chung. App liệt kê các commit trên ổ sẽ bị đưa ra khỏi nhánh, nút riêng, rồi hộp thoại xác nhận lần hai. Lần hai nút ghi đè tắt cho tới khi gõ đúng chữ `confirm`. Chữ này không dịch. Không chạy nếu người dùng chưa gõ đúng. Ghi đè cũng phải giữ khoá của ổ đó.
 
 ### Thao tác Git trên giao diện
 
@@ -307,7 +307,7 @@ Nhãn theo ngôn ngữ đang chọn. Người dùng không gõ lệnh Git.
 - Xem file đã đổi, file mới, file xóa. Giữ riêng một file, bỏ thay đổi của một file
 - Lấy bản về: xem file và nội dung sẽ đổi, đồng ý rồi mới ghi
 - Tạo nhánh, chuyển nhánh
-- Gộp một nhánh vào nhánh hiện tại
+- Gộp một nhánh vào nhánh hiện tại, sau khi gõ đúng chữ `confirm`
 - Hoàn một commit đã chọn bằng một commit mới (revert). Lịch sử cũ vẫn còn. Commit gộp không hoàn được
 - Xem lịch sử: ai, lúc nào, nội dung đầy đủ của message, ổ nào đang đứng ở commit đó
 
