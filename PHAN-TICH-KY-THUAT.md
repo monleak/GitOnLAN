@@ -268,7 +268,7 @@ Với thư mục có `.git`, app làm tiếp theo thứ tự:
 
 1. Thêm dòng `/.gitonlan/` vào `.git\info\exclude` nếu thiếu.
 2. Thiếu `refs/heads/main` mà đang đứng trên một nhánh: hỏi một lần, đồng ý thì `git branch -m <nhánh đang đứng> main`. Chưa đổi thì app coi như đang ở nhánh thử: gửi chỉ commit, lấy về và đẩy không chạy, bảng ổ không tính quan hệ.
-3. Trong `.git` có `rebase-merge`, `rebase-apply`, `CHERRY_PICK_HEAD`, hoặc `BISECT_LOG`: công cụ khác đang làm dở. App chỉ đọc, các nút ghi tắt. `HEAD` không nằm trên nhánh nào thì nút gửi tắt cho tới khi chuyển về một nhánh.
+3. Trong `.git` có `rebase-merge`, `rebase-apply`, `CHERRY_PICK_HEAD`, hoặc `BISECT_LOG`: công cụ khác đang làm dở. App chỉ đọc, các nút ghi tắt. Không đứng trên nhánh nào thì nút lưu tắt cho tới khi chuyển về một nhánh.
 4. Có `MERGE_HEAD`: một lần gộp đang dở, dải trạng thái mời mở lại màn [Trùng file](#trùng-file). Có `refs/gitonlan/pull-stash`: lần lấy về trước còn dở, chạy tiếp theo mục [Lấy bản về](#lấy-bản-về).
 
 App không sửa gì khác trong `.git` có sẵn: không đổi `config`, không đụng remote, hook, stash, và các nhánh khác của người dùng.
@@ -303,7 +303,7 @@ Bước 5 ra ba nhóm:
 | `D` | Chỉ có trên ổ chung |
 | `M` | Hai bên đều có, nội dung khác |
 
-Giữ bản máy thì để nguyên thư mục. Lấy bản ổ với file `M` hoặc `D` thì `git checkout` đúng đường dẫn đó từ `<ref ổ>`. File `??` mà chọn lấy bản ổ thì chuyển vào `data\bo-qua`. Phần còn lệch index là thay đổi chưa gửi. Người dùng commit bằng form rồi đẩy.
+Giữ bản máy này thì để nguyên thư mục. Dùng bản trên ổ với file `M` hoặc `D` thì `git checkout` đúng đường dẫn đó từ `<ref ổ>`. File `??` mà chọn dùng bản trên ổ thì chuyển vào `data\bo-qua`. Phần còn lệch index là thay đổi chưa gửi. Người dùng commit bằng form rồi đẩy.
 
 Không hiện lại danh sách chọn của lần tạo bản gốc.
 

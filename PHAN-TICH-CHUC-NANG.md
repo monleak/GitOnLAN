@@ -75,7 +75,7 @@ Giao diện có ba ngôn ngữ: tiếng Việt, tiếng Trung giản thể, ti�
 
 Mọi nút, nhãn, trạng thái, hộp xác nhận và thông báo lỗi đổi theo ngôn ngữ đang chọn. Bốn loại trong form commit cũng đổi theo. Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn.
 
-Không dịch: đường dẫn, tên file, nội dung code, tên người commit, tên nhánh, và message đã có trong lịch sử. Message mới lưu đúng chữ người dùng đã gõ, kèm loại commit theo ngôn ngữ lúc bấm gửi. Đổi ngôn ngữ sau đó không viết lại message cũ.
+Không dịch: đường dẫn, tên file, nội dung code, tên người commit, tên nhánh, và message đã có trong lịch sử. Message mới lưu đúng chữ người dùng đã gõ, kèm loại lần lưu theo ngôn ngữ lúc bấm lưu. Đổi ngôn ngữ sau đó không viết lại message cũ.
 
 ## Mô hình
 
@@ -95,7 +95,7 @@ Có một dòng lịch sử chung, là nhánh `main` trên ổ chung. Máy đang
 
 Dành cho thư mục chưa có lịch sử Git. Thư mục đã có thì xem bước 5.
 
-Chọn thư mục chương trình đúng nhất. Trước commit đầu, app hiện danh sách file nên bỏ qua. Người dùng bỏ chọn từng mục được. Xem mục [File không đưa vào Git](#file-không-đưa-vào-git).
+Chọn thư mục chương trình đúng nhất. Trước commit đầu, app hiện danh sách file nên bỏ qua. Người dùng bỏ chọn từng mục được. Xem mục [File không đưa vào lịch sử](#file-không-đưa-vào-lịch-sử).
 
 App tạo `.git` và `.gitonlan` trong thư mục chương trình. App cũng ghi `.gitignore` theo các mục còn được chọn, và ghi `.gitattributes` để file chữ xuống dòng theo kiểu Windows. Hai file này thuộc nội dung công việc và đi lên ổ chung cùng commit đầu. Nhờ `.gitattributes`, các máy không thấy cả file đổi chỉ vì cách xuống dòng.
 
@@ -109,7 +109,7 @@ Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó
 - Chỉ có trên ổ chung
 - Cả hai đều có, nhưng nội dung khác
 
-Người dùng chọn theo từng file hoặc theo cả nhóm: giữ bản máy này, hoặc lấy bản ổ chung. Phần giữ lại thành thay đổi chưa gửi, để commit bằng form ở dưới.
+Người dùng chọn theo từng file hoặc theo cả nhóm: **Giữ bản máy này**, hoặc **Dùng bản trên ổ**. Phần giữ lại thành thay đổi chưa lưu, để lưu bằng form ở dưới.
 
 File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyển file đó vào `data\bo-qua`. File không bị xoá hẳn, và thư mục chương trình không thêm thư mục phụ.
 
@@ -117,7 +117,7 @@ File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyể
 
 **3. Làm việc hằng ngày**
 
-Sửa code trên máy mình, điền form commit, bấm gửi. Trên `main`, app đọc các ổ tới được trước khi tạo commit. Ổ nào có commit mà máy này chưa có thì app không gửi: form giữ nguyên, màn lấy bản về mở ra. Người dùng lấy bản mới, rồi gửi lại. Commit mới nằm trên bản mới nhất, nên lần đẩy không phải gộp hai commit vừa tạo. Không ổ nào có bản mới thì app tạo commit trên máy và dừng. Không đẩy. Người dùng sang tab Ổ chung và tự bấm đẩy khi muốn.
+Sửa code trên máy mình, điền form, bấm **Lưu**. Trên `main`, app đọc các ổ tới được trước khi lưu. Ổ nào có lần lưu mà máy này chưa có thì app không lưu: form giữ nguyên, màn lấy bản về mở ra. Người dùng lấy bản mới, rồi lưu lại. Lần lưu mới nằm trên bản mới nhất, nên lần đẩy không phải gộp hai lần lưu vừa tạo. Không ổ nào có bản mới thì app lưu trên máy và dừng. Không đẩy. Người dùng sang tab Ổ chung và tự bấm đẩy khi muốn.
 
 App cũng đọc các ổ khi mở cửa sổ và báo số commit đang chờ lấy. Khi lấy bản mới về, app chỉ hiện những gì sẽ đổi. File trong thư mục giữ nguyên cho đến khi người dùng đồng ý.
 
@@ -149,7 +149,7 @@ Các trường hợp còn lại:
 
 ### Commit
 
-Ô **Người sửa** là một nút cạnh ô tóm tắt trong form gửi, và trên màn chưa có lịch sử. Bấm nút mở danh sách tên đã dùng. Chọn một tên, gỡ một tên ngay trên dòng của tên đó, hoặc gõ tên mới ở cuối danh sách. App nhớ vài tên, ghi trong `settings.json`. Commit ghi đúng tên đang chọn. Nút gửi ghi kèm tên đó, để khỏi gửi nhầm tên người dùng máy trước.
+Ô **Người sửa** là một nút cạnh ô tóm tắt trong form lưu, và trên màn chưa có lịch sử. Bấm nút mở danh sách tên đã dùng. Chọn một tên, bỏ một tên ngay trên dòng của tên đó, hoặc gõ tên mới ở cuối danh sách. App nhớ vài tên, ghi trong `settings.json`. Commit ghi đúng tên đang chọn. Nút lưu ghi kèm tên đó, để khỏi lưu nhầm tên người dùng máy trước.
 
 | Ô | Bắt buộc |
 |---|---|
@@ -175,7 +175,7 @@ Phần: Màn hình đơn hàng
 Lý do: Người dùng bấm lưu nhưng dữ liệu không vào kho
 ```
 
-Một lần gửi gồm mọi file đang đổi, trừ file giữ riêng của máy này. Không chọn từng file cho một commit.
+Một lần lưu gồm mọi file đang đổi, trừ file giữ riêng của máy này. Không chọn từng file cho một lần lưu.
 
 ### File đang sửa
 
@@ -183,14 +183,14 @@ Danh sách file đã đổi, file mới, và file xoá tự tải lại khi ngư
 
 Với từng file, người dùng làm được hai việc:
 
-- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần gửi. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì **Gửi lại như thường**. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này. Bản đã commit vẫn nằm trong lịch sử chung, máy khác vẫn có file.
-- **Gỡ khỏi bản chung.** Dùng khi muốn lần gửi tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc gõ đường dẫn ở nút **Gỡ file hoặc thư mục…**. `.gitignore` và `.gitattributes` không gỡ được.
-- **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần gửi sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
-- **Bỏ thay đổi.** Đưa file về đúng bản của commit gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa gửi thì chuyển vào `data\bo-qua`.
+- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần lưu. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì **Lưu lại như thường**. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này. Bản đã lưu vẫn nằm trong lịch sử chung, máy khác vẫn có file.
+- **Gỡ khỏi bản chung.** Dùng khi muốn lần lưu tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc gõ đường dẫn ở nút **Gỡ file hoặc thư mục…**. `.gitignore` và `.gitattributes` không gỡ được.
+- **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
+- **Bỏ thay đổi.** Đưa file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
 
-### Gửi lên nhiều ổ
+### Đẩy lên nhiều ổ
 
-Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai. Gửi commit không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
+Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai. Lưu trên máy không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
 
 - Đã đẩy
 - Không kết nối được
@@ -307,7 +307,7 @@ App chỉ rõ file. Người dùng giữ bản của mình, lấy bản kia, ho�
 
 Một form WinForms gồm `X.cs`, `X.Designer.cs`, và `X.resx`. Các file đang trùng của cùng một form được chọn cùng một phía, vì trộn hai phía thì form không mở được. File không phải chữ không có lựa chọn sửa tay.
 
-## File không đưa vào Git
+## File không đưa vào lịch sử
 
 Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, bỏ chọn được trước commit đầu. Các mục còn chọn được ghi thành `.gitignore` trong thư mục chương trình.
 

@@ -34,7 +34,7 @@ Về bố cục:
 
 Về luồng:
 
-- Gửi mọi file đang đổi, không có bước stage (Commit All của Visual Studio, Sync của Anchorpoint).
+- Lưu mọi file đang đổi, không có bước stage (Commit All của Visual Studio, Sync của Anchorpoint).
 - Số commit chờ lấy và chưa đẩy luôn nằm trên cửa sổ, do app tự đọc remote (Visual Studio, GitHub Desktop).
 - Đẩy mà remote có bản mới thì đường chính là lấy về rồi đẩy tiếp (Visual Studio, GitHub Desktop, Anchorpoint).
 - Ghi đè không nằm cạnh nút chính (Visual Studio).
@@ -53,7 +53,7 @@ Về chi tiết:
 Những thứ dưới đây có ở app kia và không có trên giao diện GitOnLAN.
 
 - Đồ thị nhiều làn. Ổ chung chỉ có `main`, lịch sử hiện thành danh sách như GitHub Desktop. Commit gộp là một dòng thường.
-- Tick từng file hoặc từng đoạn khi gửi. File không muốn gửi thì đánh dấu giữ riêng máy này.
+- Tick từng file hoặc từng đoạn khi lưu. File không muốn lưu thì đánh dấu giữ riêng máy này.
 - Lấy một phần bản về. Màn xem trước liệt kê đủ, hai nút nhận đủ hoặc để sau.
 - Diff hai cột, so ảnh, blame, rebase, cherry-pick, tag, amend, console.
 - Cột repo. Mỗi lúc app mở một thư mục chương trình, đổi thư mục bằng một nút trên thanh.
@@ -142,9 +142,9 @@ Một hàng dính trên vùng chính, viền tóc phía dưới. Từ trái:
 
 Số bằng 0 thì không hiện số, icon và chữ vẫn ở trên nút. Hai số do app tự đọc các ổ khi mở, khi quay về cửa sổ, và vài phút một lần. Tooltip của hai nút ghi giờ đọc gần nhất. Chưa đọc được ổ nào thì không hiện số, không bịa số 0.
 
-**Gửi** không nằm trên thanh. Nó nằm trong form tab Đang sửa, vì phải có loại và tóm tắt.
+**Lưu** không nằm trên thanh. Nó nằm trong form tab Đang sửa, vì phải có loại và tóm tắt.
 
-**Đẩy** không tạo commit. Chip trên thanh chỉ mở tab Ổ chung. Nút đẩy ở tab đó. **Gửi** trên `main` đọc các ổ trước. Ổ có bản mới thì chưa tạo commit, form giữ nguyên, hộp thoại xem trước mở ngay. Không có bản mới thì chỉ tạo commit trên máy. Đang có file chưa gửi mà bấm **Đẩy** thì chỉ đẩy các commit đã có. Dải trạng thái nói rõ các file chưa gửi không nằm trong lần đẩy này.
+**Đẩy** không tạo lần lưu. Chip trên thanh chỉ mở tab Ổ chung. Nút đẩy ở tab đó. **Lưu** trên `main` đọc các ổ trước. Ổ có bản mới thì chưa lưu, form giữ nguyên, hộp thoại xem trước mở ngay. Không có bản mới thì chỉ lưu trên máy. Đang có file chưa lưu mà bấm **Đẩy** thì chỉ đẩy các lần lưu đã có. Dải trạng thái nói rõ các file chưa lưu không nằm trong lần đẩy này.
 
 **Lấy về** chưa ghi file. Có nhiều ổ đang giữ bản mới thì hỏi lấy từ ổ nào, ổ mới nhất có dấu đề xuất. Rồi mở hộp thoại xem trước. Một ổ thì mở thẳng hộp đó. Đang khớp thì chỉ báo trên dải trạng thái.
 
@@ -173,7 +173,7 @@ Giống Changes của GitHub Desktop, bỏ ô tick file.
 
 ```text
 ┌ File đang sửa ─────────────┬ Diff file đang chọn ───────────────────┐
-│ Sẽ gửi (2)                 │ Form\DonHang.cs                        │
+│ Sẽ lưu (2)                 │ Form\DonHang.cs                        │
 │   Sửa   Form\DonHang.cs    │ - lưu khi thiếu số lượng               │
 │   Thêm  Form\In.cs         │ + lưu sau khi có số lượng              │
 │ Giữ riêng máy này (1)      │                                        │
@@ -181,15 +181,15 @@ Giống Changes của GitHub Desktop, bỏ ô tick file.
 ├────────────────────────────┴────────────────────────────────────────┤
 │ Loại [Sửa lỗi ▾]  Tóm tắt [Sửa nút lưu đơn hàng__________________]  │
 │ Phần [___________]  Đã sửa [______________]  Lý do [______________]  │
-│ Sẽ ghi: [Sửa lỗi] Sửa nút lưu đơn hàng   [Gửi với tên Nguyễn Văn A] │
+│ Sẽ ghi: [Sửa lỗi] Sửa nút lưu đơn hàng   [Lưu với tên Nguyễn Văn A] │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-Danh sách có hai nhóm. **Sẽ gửi** là mọi file đi vào lần gửi sau. **Giữ riêng máy này** là file đang đổi nhưng không gửi. Nhóm trống thì ẩn. File đúng `.gitignore` không hiện. `.gitonlan` cũng không hiện.
+Danh sách có hai nhóm. **Sẽ lưu** là mọi file đi vào lần lưu sau. **Giữ riêng máy này** là file đang đổi nhưng không lưu. Nhóm trống thì ẩn. File đúng `.gitignore` không hiện. `.gitonlan` cũng không hiện.
 
 Cột: trạng thái bằng chữ, rồi đường dẫn tương đối bằng JetBrains Mono. Sắp theo đường dẫn. Chữ trạng thái là Thêm, Sửa, Xóa theo ngôn ngữ đang chọn. Thêm đi với nền `#e7f4ec`, Xóa đi với nền `#f8f1ee`. Màu chỉ đi kèm chữ.
 
-Đầu danh sách có công tắc hai kiểu nhìn: **Đang sửa** và **Cả thư mục**. Không thêm tab thứ tư trên ray. Form gửi vẫn nằm dưới, vì sau khi gỡ, phần xoá hiện ở **Đang sửa** và người dùng tự bấm **Gửi**.
+Đầu danh sách có công tắc hai kiểu nhìn: **Đang sửa** và **Cả thư mục**. Không thêm tab thứ tư trên ray. Form lưu vẫn nằm dưới, vì sau khi gỡ, phần xoá hiện ở **Đang sửa** và người dùng tự bấm **Lưu**.
 
 **Đang sửa** là danh sách ở trên. Dưới danh sách có nút **Gỡ file hoặc thư mục…** cho đường dẫn không hiện trong danh sách, hoặc khi muốn gõ đường dẫn. Hộp thoại có ô đường dẫn, **Chọn file**, **Chọn thư mục**, **Gỡ khỏi bản chung**, **Đưa lại vào bản chung**, và **Huỷ**. Hộp chọn của Windows mở trong thư mục chương trình. Nút mặc định là **Huỷ**.
 
@@ -201,17 +201,17 @@ Chọn file chữ đang đổi thì diff bên phải như kiểu nhìn Đang s�
 
 Chuột phải một file hoặc một thư mục trong cây:
 
-- **Gỡ khỏi bản chung…** khi đường dẫn còn trong bản chung hoặc chưa từng gửi. Hỏi một lần. Câu hỏi nói bản trên máy này vẫn giữ, lần gửi tới ghi là đã xoá, và không nhận lại. Nút mặc định là **Huỷ**.
+- **Gỡ khỏi bản chung…** khi đường dẫn còn trong bản chung hoặc chưa từng lưu. Hỏi một lần. Câu hỏi nói bản trên máy này vẫn giữ, lần lưu tới ghi là đã xoá, và không nhận lại. Nút mặc định là **Huỷ**.
 - **Đưa lại vào bản chung** khi chính đường dẫn đó đang bị bỏ qua.
-- Với file đang đổi: thêm **Giữ riêng máy này** hoặc **Gửi lại như thường**, và **Bỏ thay đổi…**.
+- Với file đang đổi: thêm **Giữ riêng máy này** hoặc **Lưu lại như thường**, và **Bỏ thay đổi…**.
 
 Chuột phải một file trong kiểu nhìn Đang sửa, hoặc phím menu:
 
-- **Giữ riêng máy này**, hoặc **Gửi lại như thường** nếu file đang ở nhóm giữ riêng.
+- **Giữ riêng máy này**, hoặc **Lưu lại như thường** nếu file đang ở nhóm giữ riêng.
 - **Gỡ khỏi bản chung…** Hỏi một lần, cùng câu với trên cây. Nút mặc định là **Huỷ**.
 - **Bỏ thay đổi…** Hỏi một lần. Câu hỏi nói bản đang có sẽ được chép vào `data\bo-qua`. Nút mặc định là **Huỷ**.
 
-Chưa có dòng nào: giữa vùng danh sách là câu không có thay đổi. Nhóm **Sẽ gửi** trống thì nút gửi tắt, dù nhóm giữ riêng còn file.
+Chưa có dòng nào: giữa vùng danh sách là câu không có thay đổi. Nhóm **Sẽ lưu** trống thì nút lưu tắt, dù nhóm giữ riêng còn file.
 
 Chọn một file thì diff bên phải đổi theo.
 
@@ -237,20 +237,20 @@ Form là một thẻ trắng, bo 12px, viền tóc, dính dưới tab Đang sử
 
 Loại không có mục trống. Bốn nhãn loại đổi theo ngôn ngữ đang chọn. Câu lưu vào lịch sử dùng ngôn ngữ lúc bấm gửi. Nhãn ô bắt buộc có dấu `*` đỏ ngay sau chữ: Loại, Tóm tắt, Người sửa. Ba ô kia không có dấu này.
 
-Cạnh ô **Tóm tắt** là nút **Người sửa**, có icon người và hiện tên đang chọn. Nhãn có dấu `*` đỏ. Bấm mở một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10. Danh sách cuộn. Ô gõ tên mới nằm dưới danh sách và luôn hiện. Bấm một tên là chọn tên đó. Mỗi dòng có nút gỡ. Gỡ thì dòng dưới lên thế chỗ, thẻ không đổi vị trí, và thẻ vẫn mở. Enter trong ô gõ thì thêm và chọn tên đó. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút gửi tắt, dải trạng thái nói cần có người sửa. Màn chưa có lịch sử cũng có nút này, vì commit đầu cần tên.
+Cạnh ô **Tóm tắt** là nút **Người sửa**, có icon người và hiện tên đang chọn. Nhãn có dấu `*` đỏ. Bấm mở một thẻ: danh sách tên đã dùng, tên vừa dùng đứng đầu, tối đa 10. Danh sách cuộn. Ô gõ tên mới nằm dưới danh sách và luôn hiện. Bấm một tên là chọn tên đó. Mỗi dòng có nút **Bỏ**. Bỏ thì dòng dưới lên thế chỗ, thẻ không đổi vị trí, và thẻ vẫn mở. Enter trong ô gõ thì thêm và chọn tên đó. Tên này đi vào commit, commit gộp, và khoá. Trống thì nút lưu tắt, dải trạng thái nói cần có người sửa. Màn chưa có lịch sử cũng có nút này, vì commit đầu cần tên.
 
-Dưới form, ô chỉ đọc nhãn **Sẽ ghi**, cao ba dòng. Nội dung là message ghép sẵn, ô trống thì không có dòng đó. Để người dùng thấy câu sẽ nằm trong lịch sử trước khi gửi.
+Dưới form, ô chỉ đọc nhãn **Sẽ ghi**, cao ba dòng. Nội dung là message ghép sẵn, ô trống thì không có dòng đó. Để người dùng thấy câu sẽ nằm trong lịch sử trước khi lưu.
 
-Chữ trên nút gửi:
+Chữ trên nút lưu:
 
 | Đang ở | Chữ trên nút | Việc làm |
 |---|---|---|
-| `main` | Gửi với tên Nguyễn Văn A | Đọc ổ trước. Không có bản mới thì chỉ commit trên máy |
+| `main` | Lưu với tên Nguyễn Văn A | Đọc ổ trước. Không có bản mới thì chỉ lưu trên máy |
 | Nhánh khác | Lưu vào nhánh `thu-in-don` | Chỉ commit, không đẩy |
 
 Tên người và tên nhánh trên nút không dịch. Đổi người sửa trong ô cạnh tóm tắt thì chữ trên nút đổi ngay.
 
-Nút gửi bật khi đã có người sửa, tóm tắt không chỉ là khoảng trắng, và nhóm **Sẽ gửi** có file. Đang gộp dở thì form tắt cho tới khi hết file trùng.
+Nút lưu bật khi đã có người sửa, tóm tắt không chỉ là khoảng trắng, và nhóm **Sẽ lưu** có file. Đang gộp dở thì form tắt cho tới khi hết file trùng.
 
 Commit vừa tạo thì tóm tắt và ba ô phụ xoá ngay, danh sách file đang sửa tải lại ngay. Loại và tên người giữ nguyên. Chưa đẩy. Dải trạng thái nói đã lưu trên máy, kèm nút sang tab Ổ chung. Kết quả từng ổ hiện khi người dùng bấm **Đẩy** ở tab đó.
 
@@ -258,7 +258,7 @@ Commit vừa tạo thì tóm tắt và ba ô phụ xoá ngay, danh sách file đ
 
 Nếu ổ vừa nhận commit của máy khác sau lúc kiểm tra, commit vừa tạo vẫn nằm trên máy và hộp thoại xem trước vẫn mở.
 
-Ctrl+Enter ở trong form thì bấm nút gửi nếu nút đang bật. Enter trong ô tóm tắt chỉ chuyển xuống ô sau, không gửi.
+Ctrl+Enter ở trong form thì bấm nút lưu nếu nút đang bật. Enter trong ô tóm tắt chỉ chuyển xuống ô sau, không lưu.
 
 ## Tab Lịch sử
 
@@ -303,9 +303,9 @@ Diff dùng JetBrains Mono, trong khung bo 12px trên sàn `#f1f5f1`. Ô diff r�
 
 Nền dòng thêm `#b7e4c9`, số dòng và dấu `+` là `#085c38`. Nền dòng mất `#f0cfc4`, chữ `#4e332d`. Đoạn chữ thực sự đổi trong một dòng được tô đậm hơn: thêm `#86d0ac`, mất `#e7b4a8`. Token giữ màu của ô diff, kể cả khi nằm trên nền thêm hoặc mất. File mới toàn dòng thêm, số dòng từ 1. File xoá toàn dòng mất. File không phải chữ: tên, trạng thái, một câu không xem từng dòng. Không vẽ ảnh. Diff dài hơn 5.000 dòng thì cắt, dòng cuối nói còn bao nhiêu dòng chưa hiện. Không có dòng chữ thì một câu trong ô diff.
 
-Chuột phải một commit: **Hoàn commit này**. Không có xoá commit, không có sửa message, không có cherry-pick. Với commit gộp, mục này tắt, kèm một câu: commit gộp không hoàn được.
+Chuột phải một lần lưu: **Hoàn lần lưu này**. Không có xoá lần lưu, không có sửa message, không có cherry-pick. Với lần lưu gộp, mục này tắt, kèm một câu: lần lưu gộp không hoàn được.
 
-**Hoàn** hỏi một lần. Đồng ý thì đảo commit đó thành thay đổi chưa gửi, mở tab Đang sửa, điền sẵn tóm tắt `Hoàn: ` cộng câu mô tả cũ, theo ngôn ngữ đang chọn (`撤销: `, `Revert: `). Loại để người dùng chọn. Chưa gửi cho đến khi bấm nút gửi. Trùng file thì mở hộp thoại trùng file trước.
+**Hoàn** hỏi một lần. Đồng ý thì đảo lần lưu đó thành thay đổi chưa lưu, mở tab Đang sửa, điền sẵn tóm tắt `Hoàn: ` cộng câu mô tả cũ, theo ngôn ngữ đang chọn (`撤销: `, `Revert: `). Loại để người dùng chọn. Chưa lưu cho đến khi bấm nút lưu. Trùng file thì mở hộp thoại trùng file trước.
 
 ## Tab Ổ chung
 
@@ -324,7 +324,7 @@ Danh sách ổ là của thư mục chương trình đang mở, đọc từ `.gi
 \\MAY-5\...  Tới được   Ổ trống                            Ổ trống, chưa tạo   —      —
 
 Đọc lần cuối 20:31
-[Kiểm tra lại] [Lấy bản này] [Cập nhật ổ cũ] [Xem khoá]              [Gỡ] [Ghi đè ổ này…]
+[Kiểm tra lại] [Lấy về ổ này] [Cập nhật ổ cũ] [Xem khoá]              [Bỏ khỏi danh sách] [Ghi đè ổ này…]
 ```
 
 Cột đường dẫn cắt giữa, tooltip là cả UNC. Cột quan hệ nói ổ đó so với máy này, dùng đúng chữ của bản chức năng:
@@ -348,17 +348,17 @@ Các nút nằm dưới bảng và bật theo dòng đang chọn. Menu chuột p
 |---|---|---|
 | **Kiểm tra lại** | Luôn bật | Đọc từng ổ tới được. Không ghi gì lên ổ, không sửa thư mục chương trình |
 | **Đẩy** | Đang ở `main` và đã có ít nhất một ổ | Không chọn ổ nào thì đẩy `main` hiện tại lên mọi ổ đã khai. Đang chọn một hoặc nhiều ổ thì chỉ đẩy các ổ đó. Không tạo commit. Không chọn thì chữ trên nút kèm số commit chưa đẩy. Đang chọn thì chữ kèm số ổ |
-| **Lấy bản này** | Ổ đang chọn có bản mới hoặc lệch hai hướng | Mở hộp thoại xem trước với ổ đó |
+| **Lấy về ổ này** | Ổ đang chọn có bản mới hoặc lệch hai hướng | Mở hộp thoại xem trước với ổ đó |
 | **Tạo trên ổ này** | Ổ đang chọn là ổ trống, và máy này đang ở `main` | Hỏi một lần, câu hỏi ghi cả đường dẫn. Rồi tạo repo bare trên ổ và đẩy `main` của máy này lên |
 | **Ghép với ổ này…** | Ổ đang chọn không chung gốc với máy này, và máy này đang ở `main` | Mở hộp thoại ghép với ổ đó |
 | **Cập nhật ổ cũ** | Có ổ cũ hơn một ổ khác đang tới được | Hỏi một lần, kể tên các ổ sẽ được cập nhật. Rồi lấy khoá từng ổ cũ và đưa lên bằng ổ mới nhất |
 | **Xem khoá** | Ổ đang chọn bị khoá | Mở hộp thoại khoá |
-| **Gỡ** | Có ổ đang chọn, không đang đẩy ổ đó | Hỏi một lần, rồi bỏ ổ khỏi `.gitonlan` của thư mục đang mở. Không xoá gì trên ổ |
+| **Bỏ khỏi danh sách** | Có ổ đang chọn, không đang đẩy ổ đó | Hỏi một lần, rồi bỏ ổ khỏi `.gitonlan` của thư mục đang mở. Không xoá gì trên ổ |
 | **Ghi đè ổ này…** | Ổ đang chọn lệch hai hướng với máy này | Mở hộp thoại ghi đè |
 
-**Ghi đè ổ này…** đứng tách về bên phải, cạnh **Gỡ**, không đứng chung cụm với các nút thường.
+**Ghi đè ổ này…** đứng tách về bên phải, cạnh **Bỏ khỏi danh sách**, không đứng chung cụm với các nút thường.
 
-**Lấy bản này**, **Tạo trên ổ này**, và **Ghép với ổ này…** dùng chung một chỗ trên hàng nút, vì một ổ chỉ ở một trong ba tình trạng đó. Chữ trên nút theo quan hệ của ổ đang chọn. Ổ không ở tình trạng nào thì nút mang chữ **Lấy bản này** và tắt. Hàng nút nhờ vậy vẫn vừa cửa sổ 880 pixel.
+**Lấy về ổ này**, **Tạo trên ổ này**, và **Ghép với ổ này…** dùng chung một chỗ trên hàng nút, vì một ổ chỉ ở một trong ba tình trạng đó. Chữ trên nút theo quan hệ của ổ đang chọn. Ổ không ở tình trạng nào thì nút mang chữ **Lấy về ổ này** và tắt. Hàng nút nhờ vậy vẫn vừa cửa sổ 880 pixel.
 
 Mỗi thẻ ổ có ô chọn và nút **Đẩy ổ này**, trừ ổ trống và ổ không chung gốc. Lần đẩy gần nhất hiện trên thẻ: đã đẩy, không kết nối được, ổ có bản mới, đang bị khoá, hoặc lỗi kèm câu Git. Trong lúc đẩy, thẻ đó ghi đang đẩy. Ổ nào là bản mới nhất trong các ổ đang có bản máy này chưa có thì thẻ mang dấu **Đề xuất**.
 
@@ -370,7 +370,7 @@ Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đa
 
 Màn này thay ba tab khi chưa chọn thư mục, khi thư mục đang mở chưa có `.git`, hoặc khi `.git` chưa có commit nào. Ngôn ngữ vẫn ở ray. Người sửa nằm trên màn này, vì commit đầu cần tên. **Lấy về**, **Đẩy**, và **Nhánh** tắt.
 
-Từ trên xuống: đường dẫn thư mục chương trình và nút **Chọn thư mục**, danh sách ổ chung với ô UNC và ba nút icon **Chọn thư mục**, **Thêm**, **Gỡ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút việc một câu. **Chọn thư mục** cạnh ô UNC mở hộp thư mục của Windows, mặc định ở mục Mạng.
+Từ trên xuống: đường dẫn thư mục chương trình và nút **Chọn thư mục**, danh sách ổ chung với ô UNC và ba nút icon **Chọn thư mục**, **Thêm**, **Bỏ**, ô **Người sửa**, rồi hai nút việc. Dưới mỗi nút việc một câu. **Chọn thư mục** cạnh ô UNC mở hộp thư mục của Windows, mặc định ở mục Mạng.
 
 Danh sách ổ chung là của thư mục đang chọn. Chọn thư mục xong, app đọc `.gitonlan` trong đó và hiện ngay các ổ đã khai, nếu có. Thêm hay gỡ một ổ thì ghi thẳng vào `.gitonlan` của thư mục đó. Chưa chọn thư mục thì phần danh sách ổ tắt.
 
@@ -413,7 +413,7 @@ Hộp thoại là một thẻ giữa cửa sổ, bo 16px, viền tóc, nền tr�
 
 Hộp thoại có danh sách và diff thì đổi cỡ được, cùng cỡ tối thiểu với cửa sổ chính. Riêng **Chọn thư mục khác…** và **Chọn thư mục** cạnh ô ổ chung mở hộp chọn thư mục của Windows, vì đó là hộp của hệ thống. Hộp của ổ chung mở mặc định ở mục Mạng.
 
-### File không đưa vào Git
+### File không đưa vào lịch sử
 
 Hộp thoại trước commit đầu. Danh sách ô chọn, mặc định được chọn. Nhãn là đúng mẫu file, không dịch: `bin/`, `obj/`, `Exe/`, `.vs/`, `*.user`, `*.suo`, `TestResults/`, `*.log`, `*.pdb`, `*.cache`, `UpgradeLog*.htm`, `_UpgradeReport_Files/`, `packages/`.
 
@@ -429,13 +429,13 @@ Một ổ chung máy này tới được. Chưa tới ổ nào thì nói vậy v
 
 Mở từ tab Ổ chung thì có thêm một câu trên cùng: lịch sử đang có trên máy được giữ lại trong nhánh `truoc-ghep-<thời điểm>`, còn `main` sẽ theo ổ chung.
 
-Một bảng ba nhóm, mỗi nhóm có số file trên tiêu đề. Cột: đường dẫn, và việc sẽ làm với file đó. Chọn được nhiều dòng. Bấm tiêu đề nhóm là chọn cả nhóm. Hai nút dưới bảng áp cho các dòng đang chọn: **Giữ bản máy**, **Lấy bản ổ**.
+Một bảng ba nhóm, mỗi nhóm có số file trên tiêu đề. Cột: đường dẫn, và việc sẽ làm với file đó. Chọn được nhiều dòng. Bấm tiêu đề nhóm là chọn cả nhóm. Hai nút dưới bảng áp cho các dòng đang chọn: **Giữ bản máy này**, **Dùng bản trên ổ**.
 
-| Nhóm | Mặc định | Lấy bản ổ thì |
+| Nhóm | Mặc định | Dùng bản trên ổ thì |
 |---|---|---|
-| Chỉ có trên máy này | Giữ bản máy | Chuyển file vào `data\bo-qua`, không xoá hẳn |
-| Chỉ có trên ổ chung | Lấy bản ổ | Đưa file về thư mục chương trình |
-| Cả hai có, nội dung khác | Giữ bản máy | Thay bằng nội dung trên ổ |
+| Chỉ có trên máy này | Giữ bản máy này | Chuyển file vào `data\bo-qua`, không xoá hẳn |
+| Chỉ có trên ổ chung | Dùng bản trên ổ | Đưa file về thư mục chương trình |
+| Cả hai có, nội dung khác | Giữ bản máy này | Thay bằng nội dung trên ổ |
 
 Mặc định giữ những file đang nằm trên máy, và lấy những file máy này chưa có.
 
@@ -445,7 +445,7 @@ Phía dưới, một câu đếm: sẽ lấy bao nhiêu file từ ổ, chuyển 
 
 ### Xem trước lúc lấy về
 
-Mở từ **Lấy về** sau khi đã chọn ổ, từ **Lấy bản này**, hoặc tự mở khi gửi hay đẩy gặp ổ có bản mới. Nhiều ổ có bản mới thì **Lấy về** hỏi ổ trước, rồi mới mở hộp này.
+Mở từ **Lấy về** sau khi đã chọn ổ, từ **Lấy về ổ này**, hoặc tự mở khi lưu hay đẩy gặp ổ có bản mới. Nhiều ổ có bản mới thì **Lấy về** hỏi ổ trước, rồi mới mở hộp này.
 
 ```text
 Bản mới trên \\MAY-2\dev\quan-ly.git
@@ -523,7 +523,7 @@ Hai lựa chọn thường:
 
 Chỉ mở từ nút **Ghi đè ổ này…** trên tab Ổ chung.
 
-Dòng đầu ghi tên ổ. Một câu: bản trên máy này sẽ thay nhánh trên ổ đó, các commit sau đây rời khỏi nhánh. Nếu chỉ muốn có cả hai bên thì đóng hộp thoại này và bấm **Lấy bản này**.
+Dòng đầu ghi tên ổ. Một câu: bản trên máy này sẽ thay nhánh trên ổ đó, các commit sau đây rời khỏi nhánh. Nếu chỉ muốn có cả hai bên thì đóng hộp thoại này và bấm **Lấy về ổ này**.
 
 Bảng commit sẽ rời nhánh: câu mô tả, tên người, lúc. Rồi nút **Ghi đè**. Bấm nút này chưa chạy. Hộp thoại thứ hai hỏi lại, nút xác nhận ghi tên ổ. Mặc định và Esc là **Huỷ** ở cả hai lần. Mã trên ổ đã khác danh sách vừa hiện thì dừng, tải lại danh sách.
 
@@ -551,12 +551,12 @@ Form\DonHang.cs               Chưa chọn
 Form\DonHang.Designer.cs      Chưa chọn
 BaoCao\Tong.cs                Giữ bản của mình
 
-[Giữ bản của mình] [Lấy bản kia] [Tôi đã sửa tay xong]          [Gộp tiếp]
+[Giữ bản của mình] [Dùng bản kia] [Tôi đã sửa tay xong]          [Gộp tiếp]
 ```
 
 Bảng chỉ có những file đang trùng. Ba nút dưới bảng áp cho các dòng đang chọn.
 
-- **Giữ bản của mình** và **Lấy bản kia**. Khi hoàn commit, hai nút mang chữ **Giữ như đang có** và **Lấy theo bản hoàn**.
+- **Giữ bản của mình** và **Dùng bản kia**. Khi hoàn một lần lưu, hai nút mang chữ **Giữ như đang có** và **Dùng bản đã hoàn**.
 - **Tôi đã sửa tay xong.** Người dùng mở file đó trong Visual Studio như mọi lần, sửa, lưu, rồi quay lại bấm nút này. App không có trình soạn. File không phải chữ thì nút này tắt.
 
 Các file trùng của cùng một form, là `X.cs`, `X.Designer.cs`, `X.resx`, đứng liền nhau. Chọn một phía cho một file thì cả cụm theo phía đó. Một câu dưới bảng nói lý do: trộn hai phía thì form không mở được.
@@ -573,7 +573,7 @@ Lỗi lạ: một câu ngắn theo ngôn ngữ đang chọn, nút **Chi tiết**
 
 Mọi lần đọc hoặc ghi ổ chạy ngoài luồng vẽ. Dòng dưới cùng của cửa sổ hiện việc đang làm, kèm tên ổ nếu có: đang kiểm tra, đang đẩy, đang lấy, đang chờ khoá. Không có việc gì thì dòng này ghi giờ đọc ổ gần nhất.
 
-Trong lúc gửi, đẩy, hoặc lấy về, các nút **Gửi**, **Đẩy**, **Lấy về**, **Kiểm tra lại**, nút thư mục chương trình, tạo nhánh và chuyển nhánh tắt. Danh sách file và lịch sử vẫn xem được.
+Trong lúc lưu, đẩy, hoặc lấy về, các nút **Lưu**, **Đẩy**, **Lấy về**, **Kiểm tra lại**, nút thư mục chương trình, tạo nhánh và chuyển nhánh tắt. Danh sách file và lịch sử vẫn xem được.
 
 Lượt đọc ổ tự động không tắt nút nào và không hiện hộp thoại. Nó chỉ đổi hai con số và dòng dưới cùng. Đọc lỗi thì giữ số cũ.
 
@@ -610,7 +610,19 @@ Cột co theo chữ của ngôn ngữ đang chọn. Chữ trạng thái tiếng 
 
 ## Chữ và nút mặc định
 
-Ba bộ chữ `vi`, `zh-CN`, `en`. Mọi nút, nhãn, trạng thái, hộp xác nhận, thông báo lỗi, và bốn loại commit đổi theo. Không dịch đường dẫn, tên file, nội dung code, tên người, tên nhánh, message đã có trong lịch sử.
+Ba bộ chữ `vi`, `zh-CN`, `en`. Mọi nút, nhãn, trạng thái, hộp xác nhận, thông báo lỗi, và bốn loại lần lưu đổi theo. Không dịch đường dẫn, tên file, nội dung code, tên người, tên nhánh, message đã có trong lịch sử.
+
+Mỗi việc một động từ. Không dùng lại động từ đó cho việc khác.
+
+| Việc | Động từ |
+|---|---|
+| Ghi một mốc trên máy này | **Lưu** |
+| Đưa mốc đã lưu lên ổ | **Đẩy** |
+| Mang mốc từ ổ về máy | **Lấy về** |
+| File vẫn trong bản chung, chỉ máy này không lưu phần sửa | **Giữ riêng** |
+| Lần lưu tới ghi đường dẫn là đã xoá, và không nhận lại | **Gỡ khỏi bản chung** |
+| Chọn nội dung file lúc ghép hoặc lúc trùng | **Giữ** hoặc **Dùng** |
+| Bỏ một ổ khỏi danh sách của máy này | **Bỏ** |
 
 | Việc | Nút mặc định | Esc |
 |---|---|---|
@@ -621,12 +633,12 @@ Ba bộ chữ `vi`, `zh-CN`, `en`. Mọi nút, nhãn, trạng thái, hộp xác 
 | Cập nhật ổ cũ | Huỷ | Huỷ |
 | Ghi đè, cả hai lần hỏi | Huỷ | Huỷ |
 | Bỏ thay đổi của một file | Huỷ | Huỷ |
-| Hoàn commit | Huỷ | Huỷ |
+| Hoàn lần lưu | Huỷ | Huỷ |
 | Gộp một nhánh | Huỷ | Huỷ |
-| Gỡ một ổ khỏi danh sách | Huỷ | Huỷ |
+| Bỏ một ổ khỏi danh sách | Huỷ | Huỷ |
 | Tạo trên ổ trống | Huỷ | Huỷ |
 | Đổi tên nhánh đang đứng thành `main` | Đổi tên | Để sau |
-| Mở thư mục gốc của repo lớn hơn | Mở thư mục gốc | Huỷ |
+| Mở thư mục gốc của thư mục chương trình lớn hơn | Mở thư mục gốc | Huỷ |
 
 ## Luồng trên màn hình
 
@@ -634,9 +646,9 @@ Tạo bản gốc: màn bắt đầu, hộp thoại file bỏ qua, đang đẩy 
 
 Ghép: màn bắt đầu, hộp thoại ba nhóm, tab Đang sửa với form trống.
 
-Gửi, khi ổ chưa có gì mới: tab Đang sửa, form, nút gửi, danh sách hết file vừa gửi, dải trạng thái nói đã lưu trên máy. Chưa đẩy.
+Lưu, khi ổ chưa có gì mới: tab Đang sửa, form, nút lưu, danh sách hết file vừa lưu, dải trạng thái nói đã lưu trên máy. Chưa đẩy.
 
-Gửi, khi ổ có bản mới: nút gửi, chưa tạo commit, form giữ nguyên, hộp thoại xem trước.
+Lưu, khi ổ có bản mới: nút lưu, chưa tạo lần lưu, form giữ nguyên, hộp thoại xem trước.
 
 Đẩy: tab Ổ chung, **Đẩy ổ này** trên một thẻ, hoặc chọn nhiều thẻ rồi **Đẩy**. Không chọn thì nút trên thanh đẩy mọi ổ. Kết quả và lỗi hiện trên thẻ. Ổ có bản mới thì hộp thoại chọn ổ rồi xem trước. Ổ đang khoá thì hộp thoại khoá cho ổ đó, các ổ khác vẫn chạy.
 
