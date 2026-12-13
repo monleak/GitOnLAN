@@ -24,6 +24,12 @@ const ui = {
   filter: "",
   split: 0.33,
   busy: false,
+  filesLoading: false,
+  historyLoading: false,
+  histFilesLoading: false,
+  diffLoading: false,
+  historyFor: "",
+  histFilesFor: "",
   cancellable: false,
   foot: "",
   toasts: [] as ToastItem[],
@@ -42,6 +48,10 @@ const ui = {
 let dirty = false;
 let saveTimer = 0;
 let snapSerial = 0;
+let historySerial = 0;
+let detailSerial = 0;
+let workDiffKey = "";
+let workDiffGen = 0;
 let commitRefresh = false;
 
 const appNode = () => document.getElementById("app")!;
@@ -52,6 +62,59 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?
   if (className) node.className = className;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function bone(kind = "") {
+  return el("span", kind ? `bone ${kind}` : "bone");
+}
+
+function skeletonFileRows(count: number, tagFirst: boolean) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i += 1) {
+    const row = el("div", "row sk");
+    row.setAttribute("aria-hidden", "true");
+    const pill = bone("pill");
+    const path = bone("path");
+    row.append(...(tagFirst ? [pill, path] : [path, pill]));
+    frag.append(row);
+  }
+  return frag;
+}
+
+function skeletonCommits(count: number) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i += 1) {
+    const row = el("div", "commit sk");
+    row.setAttribute("aria-hidden", "true");
+    row.append(bone("title"), bone("meta"));
+    frag.append(row);
+  }
+  return frag;
+}
+
+function skeletonMessage() {
+  const box = el("div", "message sk");
+  box.setAttribute("aria-hidden", "true");
+  box.append(bone("title"), bone("bar"), bone("short"), bone("meta"));
+  return box;
+}
+
+function skeletonCodeHead() {
+  const head = el("div", "code-head sk");
+  head.setAttribute("aria-hidden", "true");
+  head.append(bone("pill"), bone("path"));
+  return head;
+}
+
+function skeletonDiff() {
+  const box = el("div", "diff-sk");
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 8; i += 1) box.append(bone("bar"));
+  return box;
+}
+
+function diffWaiting() {
+  return !ui.diff && (ui.diffLoading || ui.filesLoading);
 }
 
 function fmt(text: string, args: string[] = []) {
@@ -176,7 +239,7 @@ function onMain(snap: Snapshot) {
 }
 
 function canSend(snap: Snapshot) {
-  if (ui.busy || snap.repo.foreign || snap.repo.detached || snap.repo.conflict || !snap.repo.hasCommit) return false;
+  if (ui.busy || ui.filesLoading || snap.repo.foreign || snap.repo.detached || snap.repo.conflict || !snap.repo.hasCommit) return false;
   if (!snap.author.trim() || !ui.form.summary.trim()) return false;
   return snap.files.some((file) => !file.localOnly);
 }
@@ -695,18 +758,23 @@ function fileList(snap: Snapshot) {
   const pane = el("div", "pane");
   const list = el("div", "scroll");
   list.dataset.scroll = "files";
-  const send = snap.files.filter((file) => !file.localOnly);
-  const keep = snap.files.filter((file) => file.localOnly);
-  if (!snap.files.length) list.append(el("div", "empty", s()["changes.empty"]));
-  if (send.length) list.append(el("div", "group", fmt(s()["changes.will_send"], [String(send.length)])), ...send.map((file) => fileRow(file)));
-  if (keep.length) list.append(el("div", "group", fmt(s()["changes.local_only"], [String(keep.length)])), ...keep.map((file) => fileRow(file)));
+  if (ui.filesLoading) {
+    list.setAttribute("aria-busy", "true");
+    list.append(skeletonFileRows(6, true));
+  } else {
+    const send = snap.files.filter((file) => !file.localOnly);
+    const keep = snap.files.filter((file) => file.localOnly);
+    if (!snap.files.length) list.append(el("div", "empty", s()["changes.empty"]));
+    if (send.length) list.append(el("div", "group", fmt(s()["changes.will_send"], [String(send.length)])), ...send.map((file) => fileRow(file)));
+    if (keep.length) list.append(el("div", "group", fmt(s()["changes.local_only"], [String(keep.length)])), ...keep.map((file) => fileRow(file)));
+  }
   pane.append(list, excludeBar(snap));
   return pane;
 }
 
 function excludeBar(snap: Snapshot) {
   const bar = el("div", "exclude-bar");
-  const off = ui.busy || snap.repo.foreign || !snap.repo.hasCommit;
+  const off = ui.busy || ui.filesLoading || snap.repo.foreign || !snap.repo.hasCommit;
   bar.append(button("btn", s()["changes.stop"], () => { void guard(stopDialog); }, off, "minus"));
   return bar;
 }
@@ -720,8 +788,9 @@ function fileRow(file: WorkFile) {
     ui.file = file.path;
     ui.diff = null;
     ui.diffKey = "";
+    ui.diffLoading = true;
     render();
-    void loadWorkDiff();
+    void guard(loadWorkDiff);
   });
   button.addEventListener("contextmenu", (event) => { event.preventDefault(); ui.file = file.path; void fileMenu(event.clientX, event.clientY, file); });
   return button;
@@ -735,6 +804,7 @@ function tag(status: string) {
 function diffPane(title: string, status: string) {
   const pane = el("div", "pane stage-bg");
   if (title) pane.append(codeHead(title, status));
+  else if (diffWaiting()) pane.append(skeletonCodeHead());
   const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
   fillDiff(scroll, title);
@@ -755,9 +825,16 @@ function fillDiff(host: HTMLElement, path: string) {
   const diff = ui.diff;
   if (!diff) {
     clearCode(host);
-    host.replaceChildren(el("div", "empty", ""));
+    if (diffWaiting()) {
+      host.setAttribute("aria-busy", "true");
+      host.replaceChildren(skeletonDiff());
+    } else {
+      host.removeAttribute("aria-busy");
+      host.replaceChildren(el("div", "empty", ""));
+    }
     return;
   }
+  host.removeAttribute("aria-busy");
   if (diff.binary) {
     clearCode(host);
     host.replaceChildren(el("div", "empty", s()["changes.binary"]));
@@ -906,14 +983,20 @@ function historyView() {
   search.append(mark, filter);
   const list = el("div", "scroll");
   list.dataset.scroll = "history";
-  if (!rows.length) list.append(el("div", "empty", ui.filter ? s()["history.filter.empty"] : s()["history.empty"]));
-  for (const row of rows) {
-    const button = el("button", row.oid === ui.commit ? "commit on" : "commit");
-    button.type = "button";
-    button.append(el("div", "", row.title), el("div", "meta", row.meta));
-    button.addEventListener("click", () => { void selectCommit(row.oid); });
-    button.addEventListener("contextmenu", (event) => { event.preventDefault(); void commitMenu(event.clientX, event.clientY, row); });
-    list.append(button);
+  const listWaiting = ui.historyLoading && ui.history.length === 0;
+  if (listWaiting) {
+    list.setAttribute("aria-busy", "true");
+    list.append(skeletonCommits(7));
+  } else if (!rows.length) list.append(el("div", "empty", ui.filter ? s()["history.filter.empty"] : s()["history.empty"]));
+  else {
+    for (const row of rows) {
+      const button = el("button", row.oid === ui.commit ? "commit on" : "commit");
+      button.type = "button";
+      button.append(el("div", "", row.title), el("div", "meta", row.meta));
+      button.addEventListener("click", () => { void selectCommit(row.oid); });
+      button.addEventListener("contextmenu", (event) => { event.preventDefault(); void commitMenu(event.clientX, event.clientY, row); });
+      list.append(button);
+    }
   }
   listPane.append(search, list);
   const right = el("div", "pane hist");
@@ -922,28 +1005,41 @@ function historyView() {
     const message = el("div", "message scroll", chosen.detail);
     message.dataset.scroll = "message";
     right.append(message);
-    const files = el("div", "scroll hist-files");
-    files.dataset.scroll = "hfiles";
-    if (!ui.histFiles.length) files.append(el("div", "empty", s()["history.no_files"]));
-    for (const file of ui.histFiles) {
-      const button = el("button", file.path === ui.commitFile ? "row on" : "row");
-      button.type = "button";
-      button.title = file.path;
-      button.append(el("span", "path", file.path), tag(file.status));
-      button.addEventListener("click", () => { void selectHistFile(file); });
-      files.append(button);
-    }
-    right.append(files);
-  }
+  } else if (listWaiting) right.append(skeletonMessage());
+  if (chosen || listWaiting) right.append(historyFilesPane());
   const file = ui.histFiles.find((item) => item.path === ui.commitFile);
   const frame = el("div", "code-frame");
   if (file) frame.append(codeHead(file.path, file.status));
+  else if ((chosen || listWaiting) && diffWaiting()) frame.append(skeletonCodeHead());
   const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
   fillDiff(scroll, file?.path || "");
   frame.append(scroll);
   right.append(frame);
   return splitPanes(listPane, right);
+}
+
+function historyFilesPane() {
+  const files = el("div", "scroll hist-files");
+  files.dataset.scroll = "hfiles";
+  if (ui.histFilesLoading && ui.histFiles.length === 0) {
+    files.setAttribute("aria-busy", "true");
+    files.append(skeletonFileRows(4, false));
+    return files;
+  }
+  if (!ui.histFiles.length) {
+    files.append(el("div", "empty", s()["history.no_files"]));
+    return files;
+  }
+  for (const file of ui.histFiles) {
+    const button = el("button", file.path === ui.commitFile ? "row on" : "row");
+    button.type = "button";
+    button.title = file.path;
+    button.append(el("span", "path", file.path), tag(file.status));
+    button.addEventListener("click", () => { void guard(() => selectHistFile(file)); });
+    files.append(button);
+  }
+  return files;
 }
 
 function matchHistory(row: api.HistoryRow, filter: string) {
@@ -1318,11 +1414,43 @@ function setBtnText(node: HTMLButtonElement, text: string, icon?: Glyph) {
   if (holder) holder.innerHTML = glyph(icon);
 }
 
+function historyCold() {
+  return ui.historyFor !== (ui.snap?.projectPath ?? "");
+}
+
+function primeHistory() {
+  if (!historyCold()) return;
+  ui.history = [];
+  ui.commit = "";
+  ui.histFiles = [];
+  ui.histFilesFor = "";
+  ui.commitFile = "";
+  ui.diff = null;
+  ui.diffKey = "";
+  ui.historyLoading = true;
+  ui.histFilesLoading = true;
+  ui.diffLoading = true;
+}
+
 async function showTab(tab: Tab) {
   ui.tab = tab;
-  if (tab !== "changes" || !ui.diffKey.startsWith("work:")) {
+  if (tab === "changes") {
+    if (!ui.diffKey.startsWith("work:")) {
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+    ui.diffLoading = Boolean(ui.file && !ui.diff);
+  } else if (tab === "history") {
+    if (!ui.diffKey.startsWith("hist:")) {
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+    primeHistory();
+    if (!ui.diff) ui.diffLoading = true;
+  } else {
     ui.diff = null;
     ui.diffKey = "";
+    ui.diffLoading = false;
   }
   render();
   if (tab === "history") await guard(reloadHistory);
@@ -1331,13 +1459,22 @@ async function showTab(tab: Tab) {
 
 async function loadSnap(load: () => Promise<Snapshot> = () => api.snapshot()) {
   const serial = ++snapSerial;
-  const next = await load();
-  await take(next, serial);
-  return next;
+  try {
+    const next = await load();
+    await take(next, serial);
+    return next;
+  } catch (err) {
+    if (serial === snapSerial && ui.filesLoading) {
+      ui.filesLoading = false;
+      render();
+    }
+    throw err;
+  }
 }
 
 async function take(next: Snapshot, serial?: number) {
   if (serial != null && serial !== snapSerial) return;
+  const switched = Boolean(ui.snap && ui.snap.projectPath !== next.projectPath);
   if (ui.snap?.projectPath !== next.projectPath) {
     ui.picked.clear();
     clearNotices();
@@ -1346,15 +1483,36 @@ async function take(next: Snapshot, serial?: number) {
       if (!next.shares.includes(url)) ui.picked.delete(url);
     }
   }
+  if (switched) {
+    ui.history = [];
+    ui.historyFor = "";
+    ui.histFiles = [];
+    ui.histFilesFor = "";
+    ui.commit = "";
+    ui.commitFile = "";
+    ui.filter = "";
+    historySerial += 1;
+    detailSerial += 1;
+    workDiffKey = "";
+    workDiffGen += 1;
+  }
+  ui.filesLoading = false;
   ui.snap = next;
   if (next.split > 0) ui.split = next.split;
   document.documentElement.lang = next.language === "zh-CN" ? "zh-CN" : next.language;
   const previous = ui.file;
   if (ui.file && !next.files.some((file) => file.path === ui.file)) ui.file = "";
   if (!ui.file) ui.file = next.files.find((file) => !file.localOnly)?.path || next.files[0]?.path || "";
-  if (ui.tab === "changes" && ui.file !== previous) {
+  if (!ui.file) {
     ui.diff = null;
     ui.diffKey = "";
+    ui.diffLoading = false;
+  } else if (ui.tab === "changes" && (ui.file !== previous || !ui.diff)) {
+    if (ui.file !== previous) {
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+    if (!ui.diff) ui.diffLoading = true;
   }
   render();
   await getCurrentWindow().setTitle(next.projectName ? `GitOnLAN — ${next.projectName}` : "GitOnLAN");
@@ -1366,38 +1524,173 @@ async function loadWorkDiff() {
   if (!file) {
     ui.diff = null;
     ui.diffKey = "";
-    render();
+    ui.diffLoading = false;
     return;
   }
   const key = `work:${file.path}:${file.status}`;
-  if (ui.diffKey === key && ui.diff) return;
+  const gen = workDiffGen;
+  if (ui.diffKey === key && ui.diff) {
+    ui.diffLoading = false;
+    return;
+  }
+  if (workDiffKey === key && gen === workDiffGen) return;
+  const painted = ui.diffLoading && !ui.diff;
+  const samePath = ui.diffKey.startsWith(`work:${file.path}:`) && Boolean(ui.diff);
+  workDiffKey = key;
   ui.diffKey = key;
-  ui.diff = await api.workDiff(file.path, file.status);
-  if (ui.diffKey === key) render();
+  if (!samePath) {
+    ui.diff = null;
+    ui.diffLoading = true;
+    if (!painted && ui.tab === "changes") render();
+  }
+  try {
+    const diff = await api.workDiff(file.path, file.status);
+    if (gen !== workDiffGen || ui.tab !== "changes" || ui.file !== file.path) return;
+    ui.diff = diff;
+    ui.diffKey = key;
+  } finally {
+    if (gen === workDiffGen && workDiffKey === key) workDiffKey = "";
+    if (gen === workDiffGen && ui.tab === "changes" && ui.file === file.path) {
+      ui.diffLoading = false;
+      render();
+    }
+  }
 }
 
 async function reloadHistory() {
-  ui.history = await api.loadHistory();
-  if (!ui.history.some((row) => row.oid === ui.commit)) ui.commit = ui.history[0]?.oid ?? "";
-  ui.histFiles = ui.commit ? await api.historyFiles(ui.commit) : [];
-  if (!ui.histFiles.some((file) => file.path === ui.commitFile)) ui.commitFile = ui.histFiles[0]?.path ?? "";
-  const file = ui.histFiles.find((item) => item.path === ui.commitFile);
-  ui.diff = file && ui.commit ? await api.historyDiff(ui.commit, file.path, file.status) : null;
-  ui.diffKey = `hist:${ui.commit}:${ui.commitFile}`;
-  render();
+  const serial = ++historySerial;
+  detailSerial += 1;
+  const path = ui.snap?.projectPath ?? "";
+  primeHistory();
+  if (ui.historyLoading && ui.tab === "history") render();
+  try {
+    const rows = await api.loadHistory();
+    if (serial !== historySerial) return;
+    ui.history = rows;
+    ui.historyFor = path;
+    ui.historyLoading = false;
+    if (!rows.some((row) => row.oid === ui.commit)) {
+      ui.commit = rows[0]?.oid ?? "";
+      ui.histFiles = [];
+      ui.histFilesFor = "";
+      ui.commitFile = "";
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+    if (ui.tab !== "history") return;
+    if (!ui.commit) {
+      ui.histFiles = [];
+      ui.histFilesFor = "";
+      ui.commitFile = "";
+      ui.histFilesLoading = false;
+      ui.diffLoading = false;
+      render();
+      return;
+    }
+    ui.histFilesLoading = ui.histFilesFor !== ui.commit;
+    ui.diffLoading = ui.histFilesLoading || !ui.diff;
+    render();
+    await loadCommitDetail(ui.commit, serial);
+  } catch (err) {
+    if (serial === historySerial) {
+      ui.historyLoading = false;
+      ui.histFilesLoading = false;
+      if (ui.tab === "history") {
+        ui.diffLoading = false;
+        render();
+      }
+    }
+    throw err;
+  }
+}
+
+function detailCurrent(serial: number, historyGen: number, oid: string) {
+  return ui.tab === "history" && serial === detailSerial && historyGen === historySerial && ui.commit === oid;
+}
+
+async function loadCommitDetail(oid: string, historyGen = historySerial) {
+  const serial = ++detailSerial;
+  const cold = ui.histFilesFor !== oid;
+  if (cold) {
+    ui.histFiles = [];
+    ui.commitFile = "";
+    ui.diff = null;
+    ui.diffKey = "";
+    ui.histFilesLoading = true;
+    ui.diffLoading = true;
+    if (ui.tab === "history") render();
+  }
+  try {
+    const files = await api.historyFiles(oid);
+    if (!detailCurrent(serial, historyGen, oid)) return;
+    ui.histFiles = files;
+    ui.histFilesFor = oid;
+    ui.histFilesLoading = false;
+    if (!files.some((file) => file.path === ui.commitFile)) {
+      ui.commitFile = files[0]?.path ?? "";
+      ui.diff = null;
+      ui.diffKey = "";
+    }
+    const file = files.find((item) => item.path === ui.commitFile);
+    if (!file) {
+      ui.diff = null;
+      ui.diffKey = "";
+      ui.diffLoading = false;
+      render();
+      return;
+    }
+    const key = `hist:${oid}:${file.path}`;
+    if (ui.diffKey === key && ui.diff) {
+      ui.diffLoading = false;
+      render();
+      return;
+    }
+    ui.diff = null;
+    ui.diffLoading = true;
+    render();
+    const diff = await api.historyDiff(oid, file.path, file.status);
+    if (!detailCurrent(serial, historyGen, oid) || ui.commitFile !== file.path) return;
+    ui.diff = diff;
+    ui.diffKey = key;
+    ui.diffLoading = false;
+    render();
+  } catch (err) {
+    if (serial === detailSerial && ui.tab === "history") {
+      ui.histFilesLoading = false;
+      ui.diffLoading = false;
+      render();
+    }
+    throw err;
+  }
 }
 
 async function selectCommit(oid: string) {
+  if (ui.commit === oid) return;
   ui.commit = oid;
-  ui.diffKey = "";
-  await guard(reloadHistory);
+  await guard(() => loadCommitDetail(oid));
 }
 
 async function selectHistFile(file: WorkFile) {
+  const key = `hist:${ui.commit}:${file.path}`;
+  if (ui.commitFile === file.path && ui.diffKey === key && ui.diff) return;
   ui.commitFile = file.path;
-  ui.diff = await api.historyDiff(ui.commit, file.path, file.status);
-  ui.diffKey = `hist:${ui.commit}:${file.path}`;
+  ui.diff = null;
+  ui.diffKey = "";
+  ui.diffLoading = true;
   render();
+  const serial = ++detailSerial;
+  const oid = ui.commit;
+  try {
+    const diff = await api.historyDiff(oid, file.path, file.status);
+    if (serial !== detailSerial || ui.tab !== "history" || ui.commit !== oid || ui.commitFile !== file.path) return;
+    ui.diff = diff;
+    ui.diffKey = key;
+  } finally {
+    if (serial === detailSerial && ui.tab === "history") {
+      ui.diffLoading = false;
+      render();
+    }
+  }
 }
 
 async function guard(job: () => Promise<void>) {
@@ -1823,6 +2116,7 @@ async function stopDialog() {
     function paintTree() {
       const top = tree.scrollTop;
       tree.replaceChildren();
+      tree.removeAttribute("aria-busy");
       const query = input.value.trim();
       if (mode === "again") paintAgain();
       else if (query) paintSearch();
@@ -1836,18 +2130,27 @@ async function stopDialog() {
       paintFoot();
     }
 
-    function paintBranch(parent: string, depth: number) {
-      if (loading.has(parent) && !cache.has(parent)) {
-        tree.append(treeNote(s()["changes.stop.loading"], depth));
-        return;
+    function showWaiting(depth: number) {
+      tree.setAttribute("aria-busy", "true");
+      if (!tree.querySelector(".sr")) tree.prepend(el("div", "sr", s()["changes.stop.loading"]));
+      const count = depth === 0 ? 6 : 3;
+      for (let i = 0; i < count; i += 1) {
+        const row = el("div", "tree-row sk");
+        row.setAttribute("aria-hidden", "true");
+        row.style.paddingLeft = `${8 + depth * 16}px`;
+        row.append(el("span", "tree-gap"), bone("path"));
+        tree.append(row);
       }
+    }
+
+    function paintBranch(parent: string, depth: number) {
       if (failed.has(parent) && !cache.has(parent)) {
         tree.append(treeNote(failed.get(parent) || "", depth));
         return;
       }
       const nodes = cache.get(parent);
       if (!nodes) {
-        tree.append(treeNote(s()["changes.stop.loading"], depth));
+        showWaiting(depth);
         void ensure(parent);
         return;
       }
@@ -1863,7 +2166,7 @@ async function stopDialog() {
 
     function paintSearch() {
       if (!search && !searchFailed) {
-        tree.append(el("div", "empty", s()["changes.stop.loading"]));
+        showWaiting(0);
         return;
       }
       if (searchFailed) {
@@ -1885,7 +2188,7 @@ async function stopDialog() {
         return;
       }
       if (!rules) {
-        tree.append(el("div", "empty", s()["changes.stop.loading"]));
+        showWaiting(0);
         void ensureRules();
         return;
       }
@@ -2112,11 +2415,25 @@ async function openPath(path: string) {
   }
   clearNotices();
   ui.history = [];
+  ui.historyFor = "";
+  ui.histFiles = [];
+  ui.histFilesFor = "";
   ui.commit = "";
+  ui.commitFile = "";
   ui.file = "";
   ui.diff = null;
   ui.diffKey = "";
+  ui.filter = "";
+  ui.historyLoading = false;
+  ui.histFilesLoading = false;
+  ui.diffLoading = false;
+  ui.filesLoading = true;
   ui.tab = "changes";
+  historySerial += 1;
+  detailSerial += 1;
+  workDiffKey = "";
+  workDiffGen += 1;
+  render();
   await loadSnap();
   await maybeRename();
   await maybeResumeAttach();

@@ -350,6 +350,67 @@ button.group {
   padding: 28px 16px;
   text-align: center;
 }
+.sk { pointer-events: none; user-select: none; }
+.bone {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #d0d8d1;
+}
+.bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(252, 253, 252, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: bone 1.4s ease-in-out infinite;
+}
+@keyframes bone { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .bone::after { animation: none; }
+}
+.commit.sk { gap: 8px; padding-top: 11px; padding-bottom: 11px; }
+.commit.sk .bone.title { height: 13px; width: 76%; }
+.commit.sk .bone.meta { height: 10px; width: 48%; }
+.commit.sk:nth-child(3n) .bone.title { width: 58%; }
+.commit.sk:nth-child(3n+1) .bone.title { width: 84%; }
+.commit.sk:nth-child(3n+2) .bone.meta { width: 36%; }
+.row.sk { align-items: center; min-height: 32px; }
+.bone.pill { width: 36px; height: 18px; border-radius: 8px; flex: none; }
+.row.sk .bone.path { height: 12px; width: 58%; }
+.row.sk:nth-child(4n+1) .bone.path { width: 42%; }
+.row.sk:nth-child(4n+2) .bone.path { width: 74%; }
+.row.sk:nth-child(4n+3) .bone.path { width: 53%; }
+.message.sk { display: flex; flex-direction: column; gap: 8px; }
+.message.sk .bone.title { height: 14px; width: 68%; }
+.message.sk .bone.bar { height: 12px; width: 94%; }
+.message.sk .bone.short { height: 12px; width: 46%; }
+.message.sk .bone.meta { height: 10px; width: 56%; margin-top: 4px; }
+.code-head.sk .bone.path { height: 12px; width: 46%; }
+.diff-sk { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 18px; }
+.diff-sk .bone { height: 12px; }
+.diff-sk .bone:nth-child(5n+1) { width: 44%; }
+.diff-sk .bone:nth-child(5n+2) { width: 71%; }
+.diff-sk .bone:nth-child(5n+3) { width: 36%; }
+.diff-sk .bone:nth-child(5n+4) { width: 63%; }
+.diff-sk .bone:nth-child(5n) { width: 52%; }
+.tree-row.sk .bone.path { height: 12px; width: 40%; }
+.tree-row.sk:nth-child(4n+1) .bone.path { width: 34%; }
+.tree-row.sk:nth-child(4n+2) .bone.path { width: 56%; }
+.tree-row.sk:nth-child(4n+3) .bone.path { width: 27%; }
+.tree-row.sk:nth-child(4n) .bone.path { width: 48%; }
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .tag {
   font-size: 12px;
   border-radius: 8px;
@@ -838,6 +899,7 @@ td.path { font-family: var(--mono); font-size: 12px; max-width: 280px; }
 .seg-btn.on { background: white; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .stop-search { margin-bottom: 8px; }
 .tree {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
