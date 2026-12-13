@@ -4,16 +4,13 @@ use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, classify};
 use crate::model::{DiffKind, DiffLine, DiffText, FileStatus, WorkFile};
-use crate::services::project::is_local_only;
 use crate::util::{self, project_join};
 
 pub fn list(ctx: &Ctx) -> Result<Vec<WorkFile>, AppError> {
-    let local_only = ctx.read_config().local_only;
     let mut files: Vec<WorkFile> = git::status_entries(&ctx.git)?
         .into_iter()
         .filter(|entry| !is_gitonlan(&entry.path))
         .map(|entry| WorkFile {
-            local_only: is_local_only(&local_only, &entry.path),
             status: entry.status(),
             path: util::rel_slash(&entry.path),
         })

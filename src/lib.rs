@@ -85,7 +85,6 @@ fn run(exe: &Path) -> Result<(), AppError> {
             commands::open_project,
             commands::rename_main,
             commands::work_diff,
-            commands::set_local_only,
             commands::project_children,
             commands::project_search,
             commands::ignored_rules,

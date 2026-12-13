@@ -212,10 +212,8 @@ fn config_round_trip_and_five_open_results() {
     );
     project::bind(&ctx, &plain).unwrap();
     project::add_share(&ctx, r"\\MAY\dev\app.git");
-    project::set_local_only(&ctx, "App.config", true);
     let loaded = project::load(&plain);
     assert_eq!(loaded.shares, vec![r"\\MAY\dev\app.git"]);
-    assert_eq!(loaded.local_only, vec!["App.config"]);
     let hidden = unsafe {
         let wide = crate::util::wide_path(&plain.join(".gitonlan"));
         windows::Win32::Storage::FileSystem::GetFileAttributesW(windows::core::PCWSTR(

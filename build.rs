@@ -19,7 +19,6 @@ fn main() {
             "open_project",
             "rename_main",
             "work_diff",
-            "set_local_only",
             "project_children",
             "project_search",
             "ignored_rules",

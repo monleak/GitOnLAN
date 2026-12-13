@@ -71,7 +71,6 @@ pub enum FileStatus {
 pub struct WorkFile {
     pub path: String,
     pub status: FileStatus,
-    pub local_only: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

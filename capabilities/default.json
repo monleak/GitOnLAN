@@ -34,7 +34,6 @@
     "allow-open-project",
     "allow-rename-main",
     "allow-work-diff",
-    "allow-set-local-only",
     "allow-project-children",
     "allow-project-search",
     "allow-ignored-rules",

@@ -40,7 +40,7 @@ Thư mục app phải để chỗ ghi được, như Desktop, ổ dữ liệu, h
 - Thư mục chương trình đang mở, và các thư mục đã mở gần đây
 - Cỡ và vị trí cửa sổ
 
-Lịch sử Git, danh sách ổ chung, và các file giữ riêng không nằm ở đây. Chúng nằm trong từng thư mục chương trình, xem mục [Thư mục chương trình](#thư-mục-chương-trình).
+Lịch sử Git và danh sách ổ chung không nằm ở đây. Chúng nằm trong từng thư mục chương trình, xem mục [Thư mục chương trình](#thư-mục-chương-trình).
 
 Cùng lúc chỉ một cửa sổ chạy từ một thư mục app.
 
@@ -61,7 +61,7 @@ QuanLy\
 
 `.git` là lịch sử Git của bản trên máy này. Thư mục đã có `.git` thì app dùng tiếp, chưa có thì app tạo khi tạo bản gốc hoặc ghép. Đây là repo Git thường, nên Visual Studio và công cụ Git khác đọc được cùng lịch sử đó.
 
-`.gitonlan` giữ danh sách ổ chung của thư mục này và các file giữ riêng của máy này. Nó đóng vai remote của Git: ghi rõ thư mục này gửi lên và lấy về ở những ổ nào. `.gitonlan` chỉ nằm trên máy. App tự loại nó khỏi Git, nên nó không vào commit, không lên ổ chung, và không hiện trong danh sách file đang sửa. Mỗi máy khai danh sách ổ của riêng mình.
+`.gitonlan` giữ danh sách ổ chung của thư mục này. Nó đóng vai remote của Git: ghi rõ thư mục này gửi lên và lấy về ở những ổ nào. `.gitonlan` chỉ nằm trên máy. App tự loại nó khỏi Git, nên nó không vào commit, không lên ổ chung, và không hiện trong danh sách file đang sửa. Mỗi máy khai danh sách ổ của riêng mình.
 
 Chọn một thư mục chương trình là app mở đúng lịch sử và hiện đúng danh sách ổ của thư mục đó. Mỗi lúc app mở một thư mục. Thanh đầu cửa sổ có các thư mục đã mở gần đây để đổi qua lại.
 
@@ -180,15 +180,14 @@ Phần: Màn hình đơn hàng
 Lý do: Người dùng bấm lưu nhưng dữ liệu không vào kho
 ```
 
-Một lần lưu gồm mọi file đang đổi, trừ file giữ riêng của máy này. Không chọn từng file cho một lần lưu.
+Một lần lưu gồm mọi file đang đổi. Không chọn từng file cho một lần lưu.
 
 ### File đang sửa
 
 Danh sách file đã đổi, file mới, và file xoá tự tải lại khi người dùng quay về cửa sổ app.
 
-Với từng file, người dùng làm được hai việc:
+Với từng file, người dùng làm được:
 
-- **Giữ riêng máy này.** File vẫn nằm trong thư mục và vẫn hiện trong danh sách, nhưng không đi vào các lần lưu. Dùng cho file mỗi máy một khác, như `App.config` có chuỗi kết nối riêng. Bỏ đánh dấu thì **Lưu lại như thường**. Danh sách này nằm trong `.gitonlan` của thư mục chương trình và chỉ có tác dụng trên máy này. Bản đã lưu vẫn nằm trong lịch sử chung, máy khác vẫn có file.
 - **Gỡ khỏi bản chung.** Dùng khi muốn lần lưu tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc chọn nhiều file và thư mục bằng ô chọn ở nút **Gỡ file hoặc thư mục…**. Hộp thoại chỉ hiện thư mục chương trình. `.gitignore` và `.gitattributes` không gỡ được.
 - **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
 - **Bỏ thay đổi.** Đưa file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
@@ -262,7 +261,7 @@ Màn xem trước có:
 - Danh sách file sẽ đổi, mỗi file một trạng thái: thêm, sửa, hoặc xóa. Chọn một file thì thấy nội dung sẽ đổi: dòng mất đi và dòng thêm vào. File không phải chữ (ảnh, file dịch) chỉ hiện tên và trạng thái, vì không xem từng dòng được.
 - Dấu trên file mà máy này cũng đã sửa, dù đã commit hay chưa gửi. File nào hai bên sửa trùng một đoạn thì ghi rõ là sẽ trùng.
 
-Người dùng còn thay đổi chưa gửi: app nói rõ trước. File giữ riêng của máy này mà bản trên ổ cũng sửa thì được đánh dấu như mọi file đang sửa khác.
+Người dùng còn thay đổi chưa gửi: app nói rõ trước.
 
 - **Đồng ý:** ghi đúng các thay đổi đã hiện vào thư mục.
 - **Để sau:** không đổi file nào.
@@ -304,7 +303,7 @@ Bản trên máy này thay thế nhánh trên ổ chung. App liệt kê các com
 
 Nhãn theo ngôn ngữ đang chọn. Người dùng không gõ lệnh Git.
 
-- Xem file đã đổi, file mới, file xóa. Giữ riêng một file, bỏ thay đổi của một file
+- Xem file đã đổi, file mới, file xóa. Bỏ thay đổi của một file
 - Lấy bản về: xem file và nội dung sẽ đổi, đồng ý rồi mới ghi
 - Tạo nhánh, chuyển nhánh
 - Gộp một nhánh vào nhánh hiện tại, sau khi gõ đúng chữ `confirm`
@@ -335,7 +334,7 @@ Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, b�
 
 Vẫn đưa vào Git: `*.cs`, `*.Designer.cs`, `*.resx`, `*.csproj`, `*.sln`, `App.config`, `packages.config`, `Properties/`.
 
-`App.config` vẫn nằm trong Git. Máy nào có chuỗi kết nối riêng thì đánh dấu file đó là giữ riêng máy này.
+`App.config` vẫn nằm trong Git.
 
 ## Ngoài phạm vi
 

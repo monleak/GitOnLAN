@@ -48,7 +48,7 @@ QuanLy\
   .git\                  git dir. Có sẵn thì dùng tiếp, chưa có thì app tạo
     info\exclude         app thêm dòng /.gitonlan/
   .gitonlan\
-    config.json          danh sách ổ chung và file giữ riêng của máy này
+    config.json          danh sách ổ chung của máy này
   .gitignore
   .gitattributes
   ...                    code
@@ -102,14 +102,13 @@ Thư mục `.gitonlan` nằm trong thư mục chương trình, cạnh `.git`. Tr
   "shares": [
     "\\\\MAY-1\\dev\\quan-ly.git",
     "\\\\MAY-2\\dev\\quan-ly.git"
-  ],
-  "localOnly": ["QuanLy/App.config"]
+  ]
 }
 ```
 
-`shares` là đúng chuỗi UNC người dùng đã khai, hoặc đường dẫn hệ thống lấy từ hộp chọn thư mục sau khi đổi ổ ánh xạ thành UNC. `localOnly` là các file giữ riêng của máy này, đường dẫn tương đối so với thư mục chương trình, dùng dấu `/`.
+`shares` là đúng chuỗi UNC người dùng đã khai, hoặc đường dẫn hệ thống lấy từ hộp chọn thư mục sau khi đổi ổ ánh xạ thành UNC.
 
-Ghi như `settings.json`: viết `config.json.tmp` trong `.gitonlan\` rồi `MoveFileExW` đè file cũ. App tạo thư mục ở lần ghi đầu và đặt thuộc tính ẩn, như Git làm với `.git`. Thiếu thư mục hoặc thiếu file thì hai danh sách trống.
+Ghi như `settings.json`: viết `config.json.tmp` trong `.gitonlan\` rồi `MoveFileExW` đè file cũ. App tạo thư mục ở lần ghi đầu và đặt thuộc tính ẩn, như Git làm với `.git`. Thiếu thư mục hoặc thiếu file thì danh sách ổ trống.
 
 `.gitonlan` không vào lịch sử. Mỗi lần mở một thư mục có `.git`, app xem `.git\info\exclude` đã có dòng `/.gitonlan/` chưa, thiếu thì thêm vào cuối file. `info\exclude` chỉ có tác dụng trong repo đó và không được commit, nên app không phải sửa `.gitignore` của nhóm. Visual Studio và công cụ Git khác cũng theo file này.
 
@@ -386,7 +385,7 @@ Mỗi lần cửa sổ được kích hoạt lại, app cũng đọc lại `git 
 
 ### File đang sửa
 
-`git status --porcelain -z --untracked-files=all` cho danh sách. File có đường dẫn nằm trong `localOnly` xếp vào nhóm giữ riêng. `.gitonlan` không hiện, vì đã nằm trong `.git\info\exclude`.
+`git status --porcelain -z --untracked-files=all` cho danh sách. `.gitonlan` không hiện, vì đã nằm trong `.git\info\exclude`.
 
 Bỏ thay đổi của một file:
 
@@ -401,12 +400,11 @@ Không có ổ nào như vậy thì:
 
 ```text
 git add -A
-git reset -q -- <các đường dẫn trong localOnly>
 git diff --cached --quiet        mã thoát 0 là không có gì để gửi
 git commit -m <message>
 ```
 
-`git add -A` đã trừ `.gitignore`. `git reset` đưa các file giữ riêng ra khỏi lần commit, kể cả file mới. Không có gì để gửi thì không tạo commit rỗng. Không có màn chọn từng file để tách một commit.
+`git add -A` đã trừ `.gitignore`. Không có gì để gửi thì không tạo commit rỗng. Không có màn chọn từng file để tách một commit.
 
 ### Gỡ khỏi bản chung
 
@@ -635,7 +633,7 @@ src\
     share_watch.rs         đọc ổ định kỳ, hai con số
     first_commit.rs
     attach.rs
-    working_files.rs       file đang sửa, giữ riêng, bỏ thay đổi
+    working_files.rs       file đang sửa, bỏ thay đổi
     commit.rs
     push.rs
     pull.rs                xem trước, tiến lên hoặc gộp
@@ -667,7 +665,7 @@ Kiểm mỗi bước bằng MinGit trong thư mục app, trên thư mục tạm 
 1. Khung portable: build ra một `GitOnLAN.exe`, CRT tĩnh, trang và ba font nằm trong file đó. WebView2 Evergreen đã được cài riêng trên máy. Copy exe và `git\` sang máy rồi mở được. Máy chưa cài runtime thì có một câu rồi thoát. Hồ sơ WebView2 nằm trong `data\webview`. Fetch và push tới repo bare do máy khác tạo không bị từ chối vì chủ sở hữu.
 2. Tạo bản gốc: danh sách bỏ qua, commit đầu, bare, đẩy nhiều ổ. `.gitonlan` không hiện trong `git status` và không vào commit.
 3. Ghép ba nhóm, file loại chuyển vào `data\bo-qua`. `bin/` và `obj/` không hiện trong ba nhóm.
-4. Form gửi, file giữ riêng, bỏ thay đổi, đẩy nhiều ổ, khoá và tín hiệu, bốn kết quả từng ổ.
+4. Form gửi, bỏ thay đổi, đẩy nhiều ổ, khoá và tín hiệu, bốn kết quả từng ổ.
 5. Theo dõi ổ chung và hai con số.
 6. Lấy về có xem trước: tiến lên, gộp, stash đúng file đụng, dừng nếu mã commit đã đổi. Màn trùng file chọn đúng phía trong cả ba việc.
 7. Kiểm tra ổ và cập nhật ổ cũ, không sửa thư mục chương trình.

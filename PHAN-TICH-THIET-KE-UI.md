@@ -53,7 +53,7 @@ Về chi tiết:
 Những thứ dưới đây có ở app kia và không có trên giao diện GitOnLAN.
 
 - Đồ thị nhiều làn. Ổ chung chỉ có `main`, lịch sử hiện thành danh sách như GitHub Desktop. Commit gộp là một dòng thường.
-- Tick từng file hoặc từng đoạn khi lưu. File không muốn lưu thì đánh dấu giữ riêng máy này.
+- Tick từng file hoặc từng đoạn khi lưu.
 - Lấy một phần bản về. Màn xem trước liệt kê đủ, hai nút nhận đủ hoặc để sau.
 - Diff hai cột, so ảnh, blame, rebase, cherry-pick, tag, amend, console.
 - Cột repo. Mỗi lúc app mở một thư mục chương trình, đổi thư mục bằng một nút trên thanh.
@@ -117,7 +117,7 @@ Vạch chia danh sách và diff kéo được. Mỗi bên có bề rộng tối 
 │ VI └────────────────────────────────────────────────────────────────────┘
 ```
 
-Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: `GitOnLAN.png`, ô bo góc 10px. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, chữ mono ngắn `VI`, `中`, hoặc `EN`. Thẻ ngôn ngữ có ba dòng, mỗi dòng một cờ cạnh tên: Việt Nam, Trung Quốc, Anh.
+Ray rộng 64px, nền `#eef1ed`, viền tóc bên phải. Trên cùng là dấu app: `GitOnLAN.png`, ô bo góc 10px. Giữa là ba nút 40px: đang sửa, lịch sử, ổ chung. Nút đang chọn có nền `#e7f4ec`, viền `#cde7d7`, nét icon `#0ea968`. Dưới cùng là nút ngôn ngữ, nền trắng, viền bo `#cde7d7`, chữ mono ngắn `VI`, `中`, hoặc `EN`. Thẻ ngôn ngữ có ba dòng, mỗi dòng một cờ cạnh tên: Việt Nam, Trung Quốc, Anh.
 
 Ba nút ray chỉ hiện khi thư mục chương trình đang mở đã có lịch sử. Chưa có lịch sử thì ray chỉ còn dấu và ngôn ngữ. Vùng chính là màn bắt đầu, mục [Khi chưa có lịch sử](#khi-chưa-có-lịch-sử). File này vẫn gọi ba chỗ đó là tab.
 
@@ -176,8 +176,6 @@ Giống Changes của GitHub Desktop, bỏ ô tick file.
 │ Sẽ lưu (2)                 │ Form\DonHang.cs                        │
 │   Sửa   Form\DonHang.cs    │ - lưu khi thiếu số lượng               │
 │   Thêm  Form\In.cs         │ + lưu sau khi có số lượng              │
-│ Giữ riêng máy này (1)      │                                        │
-│   Sửa   App.config         │                                        │
 ├────────────────────────────┴────────────────────────────────────────┤
 │ Loại [Sửa lỗi ▾]  Tóm tắt [Sửa nút lưu đơn hàng__________________]  │
 │ Phần [___________]  Đã sửa [______________]  Lý do [______________]  │
@@ -185,7 +183,7 @@ Giống Changes của GitHub Desktop, bỏ ô tick file.
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-Danh sách có hai nhóm. **Sẽ lưu** là mọi file đi vào lần lưu sau. **Giữ riêng máy này** là file đang đổi nhưng không lưu. Nhóm trống thì ẩn. File đúng `.gitignore` không hiện. `.gitonlan` cũng không hiện.
+Danh sách có nhóm **Sẽ lưu**: mọi file đang đổi đi vào lần lưu sau. Nhóm trống thì ẩn. File đúng `.gitignore` không hiện. `.gitonlan` cũng không hiện.
 
 Cột: trạng thái bằng chữ, rồi đường dẫn tương đối bằng JetBrains Mono. Sắp theo đường dẫn. Chữ trạng thái là Thêm, Sửa, Xóa theo ngôn ngữ đang chọn. Thêm đi với nền `#e7f4ec`, Xóa đi với nền `#f8f1ee`. Màu chỉ đi kèm chữ.
 
@@ -195,7 +193,7 @@ Cột: trạng thái bằng chữ, rồi đường dẫn tương đối bằng J
 
 **Cả thư mục** là cây của thư mục chương trình, mở từng cấp. `.git` và `.gitonlan` không hiện. Thư mục đứng trước file, rồi sắp theo tên. Mỗi dòng là tên, không phải cả đường dẫn, chữ mono, thụt theo cấp. Dòng dài thì cắt, tooltip là cả đường dẫn.
 
-Dòng không có nhãn là file đang nằm trong bản chung và chưa sửa. File đang đổi dùng cùng chữ Thêm, Sửa, Xóa. File giữ riêng có nhãn **Giữ riêng**. File đang bị bỏ qua có nhãn **Bỏ qua**, chữ nhạt. Bấm thư mục thì tải cấp con của thư mục đó, không tải cả cây một lần.
+Dòng không có nhãn là file đang nằm trong bản chung và chưa sửa. File đang đổi dùng cùng chữ Thêm, Sửa, Xóa. File đang bị bỏ qua có nhãn **Bỏ qua**, chữ nhạt. Bấm thư mục thì tải cấp con của thư mục đó, không tải cả cây một lần.
 
 Chọn file chữ đang đổi thì diff bên phải như kiểu nhìn Đang sửa. Chọn file đang nằm trong bản chung và chưa sửa thì ô diff một câu: đang nằm trong bản chung, chưa có sửa. Không mở nội dung file để sửa.
 
@@ -203,15 +201,14 @@ Chuột phải một file hoặc một thư mục trong cây:
 
 - **Gỡ khỏi bản chung…** khi đường dẫn còn trong bản chung hoặc chưa từng lưu. Hỏi một lần. Câu hỏi nói bản trên máy này vẫn giữ, lần lưu tới ghi là đã xoá, và không nhận lại. Nút mặc định là **Huỷ**.
 - **Đưa lại vào bản chung** khi chính đường dẫn đó đang bị bỏ qua.
-- Với file đang đổi: thêm **Giữ riêng máy này** hoặc **Lưu lại như thường**, và **Bỏ thay đổi…**.
+- Với file đang đổi: thêm **Bỏ thay đổi…**.
 
 Chuột phải một file trong kiểu nhìn Đang sửa, hoặc phím menu:
 
-- **Giữ riêng máy này**, hoặc **Lưu lại như thường** nếu file đang ở nhóm giữ riêng.
 - **Gỡ khỏi bản chung…** Hỏi một lần, cùng câu với trên cây. Nút mặc định là **Huỷ**.
 - **Bỏ thay đổi…** Hỏi một lần. Câu hỏi nói bản đang có sẽ được chép vào `data\bo-qua`. Nút mặc định là **Huỷ**.
 
-Chưa có dòng nào: giữa vùng danh sách là câu không có thay đổi. Nhóm **Sẽ lưu** trống thì nút lưu tắt, dù nhóm giữ riêng còn file.
+Chưa có dòng nào: giữa vùng danh sách là câu không có thay đổi. Nhóm **Sẽ lưu** trống thì nút lưu tắt.
 
 Chọn một file thì diff bên phải đổi theo.
 
@@ -470,7 +467,7 @@ Bảng file sẽ đổi có ba cột: trạng thái, đường dẫn, và dấu.
 |---|---|
 | Máy này đã sửa | Máy này có commit riêng đụng file đó, và hai bên gộp được |
 | Sẽ trùng | Hai bên sửa cùng một đoạn. Sau khi đồng ý sẽ phải chọn giữ bản nào |
-| Máy này đang sửa | File có thay đổi chưa gửi, kể cả file giữ riêng. Có thể trùng |
+| Máy này đang sửa | File có thay đổi chưa gửi. Có thể trùng |
 | Bản của máy vào `data\bo-qua` | Máy này có file chưa gửi trùng tên với file mới trên ổ |
 
 Chọn file thì diff cùng kiểu tab Đang sửa. File không phải chữ chỉ có tên và trạng thái.
@@ -598,7 +595,7 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 
 | Chỗ | Cách vẽ |
 |---|---|
-| Ngôn ngữ | Nút mono ở đáy ray, mở thẻ ba ngôn ngữ. Mỗi dòng có cờ: Việt Nam, Trung Quốc, Anh |
+| Ngôn ngữ | Nút mono ở đáy ray, nền trắng, viền bo. Mở thẻ ba ngôn ngữ. Mỗi dòng có cờ: Việt Nam, Trung Quốc, Anh |
 | Người sửa | Nút cạnh ô tóm tắt. Thẻ có danh sách, nút gỡ trên mỗi dòng, và ô gõ tên mới |
 | Thư mục chương trình | Tên và đường dẫn trên thanh, mở thẻ thư mục gần đây |
 | Ba tab | Ba nút trên ray |
@@ -606,7 +603,7 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 | Danh sách commit | Dòng hai hàng: câu mô tả bằng Inter, phía dưới là người, giờ, và mã bằng mono |
 | Bảng file, ổ, file trùng | Dòng chọn cả hàng. Hàng đang chọn dùng nền `#e8f4ee` |
 | Danh sách nhánh | Nhánh đang đứng dùng nền `#e8f4ee`. Nút việc nằm trên dòng |
-| Nhóm file sẽ gửi, giữ riêng, ba nhóm lúc ghép | Tiêu đề nhóm Space Grotesk, rồi các dòng |
+| Nhóm file sẽ lưu, ba nhóm lúc ghép | Tiêu đề nhóm Space Grotesk, rồi các dòng |
 | File bỏ qua | Dòng có ô chọn. Mẫu file là mono, không dịch |
 | Diff | Khối mono trên sàn `#f1f5f1`, rãnh số dòng. Ô rộng từ 840px thì hai cột trước và sau, hẹp hơn thì một cột. Dòng thêm nền `#b7e4c9`. Dòng mất nền `#f0cfc4`. Token có màu trong ô diff. Đoạn chữ đổi trong dòng được tô đậm hơn |
 | Sẽ ghi, message đầy đủ | Khối chỉ đọc. Message lịch sử dùng Inter, tên file trong đó vẫn mono |
@@ -631,7 +628,6 @@ Mỗi việc một động từ. Không dùng lại động từ đó cho việc
 | Ghi một mốc trên máy này | **Lưu** |
 | Đưa mốc đã lưu lên ổ | **Đẩy** |
 | Mang mốc từ ổ về máy | **Lấy về** |
-| File vẫn trong bản chung, chỉ máy này không lưu phần sửa | **Giữ riêng** |
 | Lần lưu tới ghi đường dẫn là đã xoá, và không nhận lại | **Gỡ khỏi bản chung** |
 | Chọn nội dung file lúc ghép hoặc lúc trùng | **Giữ** hoặc **Dùng** |
 | Bỏ một ổ khỏi danh sách của máy này | **Bỏ** |

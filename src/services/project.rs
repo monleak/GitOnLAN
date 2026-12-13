@@ -11,25 +11,14 @@ use windows::core::PCWSTR;
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, GitRunner, LogMode};
-use crate::util::{self, same_rel};
+use crate::util;
 
 const EXCLUDE_LINE: &str = "/.gitonlan/";
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct ProjectConfig {
     #[serde(default)]
     pub shares: Vec<String>,
-    #[serde(default, rename = "localOnly")]
-    pub local_only: Vec<String>,
-}
-
-impl Default for ProjectConfig {
-    fn default() -> Self {
-        Self {
-            shares: Vec::new(),
-            local_only: Vec::new(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,20 +169,6 @@ pub fn add_share(ctx: &Ctx, raw: &str) -> bool {
 pub fn remove_share(ctx: &Ctx, raw: &str) {
     let id = util::share_id(raw);
     let _ = ctx.update_config(|slot| slot.shares.retain(|share| util::share_id(share) != id));
-}
-
-pub fn set_local_only(ctx: &Ctx, path: &str, on: bool) {
-    let rel = util::rel_slash(path);
-    let _ = ctx.update_config(|slot| {
-        slot.local_only.retain(|item| !same_rel(item, &rel));
-        if on {
-            slot.local_only.push(rel);
-        }
-    });
-}
-
-pub fn is_local_only(list: &[String], path: &str) -> bool {
-    list.iter().any(|item| same_rel(item, path))
 }
 
 pub fn rename_to_main(ctx: &Ctx) -> Result<(), AppError> {

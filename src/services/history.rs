@@ -133,7 +133,6 @@ pub fn files(ctx: &Ctx, oid: &str) -> Result<Vec<WorkFile>, AppError> {
         .map(|item| WorkFile {
             path: util::rel_slash(&item.path),
             status: item.status,
-            local_only: false,
         })
         .collect();
     files.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));

@@ -243,7 +243,7 @@ function onMain(snap: Snapshot) {
 function canSend(snap: Snapshot) {
   if (ui.busy || ui.filesLoading || snap.repo.foreign || snap.repo.detached || snap.repo.conflict || !snap.repo.hasCommit) return false;
   if (!snap.author.trim() || !ui.form.summary.trim()) return false;
-  return snap.files.some((file) => !file.localOnly);
+  return snap.files.length > 0;
 }
 
 function sendLabel(snap: Snapshot) {
@@ -756,11 +756,8 @@ function fileList(snap: Snapshot) {
     list.setAttribute("aria-busy", "true");
     list.append(skeletonFileRows(6, true));
   } else {
-    const send = snap.files.filter((file) => !file.localOnly);
-    const keep = snap.files.filter((file) => file.localOnly);
     if (!snap.files.length) list.append(el("div", "empty", s()["changes.empty"]));
-    if (send.length) list.append(el("div", "group", fmt(s()["changes.will_send"], [String(send.length)])), ...send.map((file) => fileRow(file)));
-    if (keep.length) list.append(el("div", "group", fmt(s()["changes.local_only"], [String(keep.length)])), ...keep.map((file) => fileRow(file)));
+    else list.append(el("div", "group", fmt(s()["changes.will_send"], [String(snap.files.length)])), ...snap.files.map((file) => fileRow(file)));
   }
   pane.append(list, excludeBar(snap));
   return pane;
@@ -1466,7 +1463,7 @@ async function take(next: Snapshot, serial?: number) {
   document.documentElement.lang = next.language === "zh-CN" ? "zh-CN" : next.language;
   const previous = ui.file;
   if (ui.file && !next.files.some((file) => file.path === ui.file)) ui.file = "";
-  if (!ui.file) ui.file = next.files.find((file) => !file.localOnly)?.path || next.files[0]?.path || "";
+  if (!ui.file) ui.file = next.files[0]?.path || "";
   if (!ui.file) {
     ui.diff = null;
     ui.diffKey = "";
@@ -1715,14 +1712,10 @@ async function doSend() {
 function showCommitted() {
   const snap = ui.snap;
   if (snap) {
-    const kept = snap.files.filter((file) => file.localOnly);
-    const still = kept.some((file) => file.path === ui.file);
-    snap.files = kept;
-    if (!still) {
-      ui.file = kept[0]?.path ?? "";
-      ui.diff = null;
-      ui.diffKey = "";
-    }
+    snap.files = [];
+    ui.file = "";
+    ui.diff = null;
+    ui.diffKey = "";
   }
   ui.form.summary = "";
   ui.form.part = "";
@@ -2280,14 +2273,10 @@ function underPath(parent: string, child: string) {
 
 async function fileMenu(x: number, y: number, file: WorkFile) {
   const id = await menuAt(x, y, [
-    { id: "keep", label: file.localOnly ? s()["changes.menu.release"] : s()["changes.menu.keep"] },
     { id: "stop", label: s()["changes.menu.stop"], disabled: ui.busy || current().repo.foreign },
     { id: "discard", label: s()["changes.menu.discard"], disabled: ui.busy || current().repo.foreign },
   ]);
-  if (id === "keep") {
-    await api.setLocalOnly(file.path, !file.localOnly);
-    await loadSnap();
-  } else if (id === "stop") {
+  if (id === "stop") {
     const yes = await ask(fmt(s()["changes.stop.ask"], [file.path]), s()["changes.stop.do"], s()["common.cancel"], false, false, "minus");
     if (!yes) return;
     await guard(async () => {

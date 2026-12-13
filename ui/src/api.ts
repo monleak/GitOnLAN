@@ -50,7 +50,6 @@ export interface Repo {
 export interface WorkFile {
   path: string;
   status: string;
-  localOnly: boolean;
 }
 
 export interface ShareRow {
@@ -223,7 +222,6 @@ export const pickShare = (title: string) => invoke<string>("pick_share", { title
 export const openProject = (path: string) => invoke<OpenResult>("open_project", { path });
 export const renameMain = () => invoke<void>("rename_main");
 export const workDiff = (path: string, status: string) => invoke<DiffView>("work_diff", { path, status });
-export const setLocalOnly = (path: string, on: boolean) => invoke<void>("set_local_only", { path, on });
 export interface ProjectNode {
   name: string;
   path: string;

@@ -132,7 +132,6 @@ pub struct RepoView {
 pub struct FileView {
     path: String,
     status: String,
-    local_only: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -502,11 +501,6 @@ pub async fn work_diff(
         )?))
     })
     .await
-}
-
-#[tauri::command]
-pub fn set_local_only(session: State<'_, Session>, path: String, on: bool) {
-    project::set_local_only(&session.ctx, &path, on);
 }
 
 #[tauri::command]
@@ -1441,7 +1435,6 @@ fn file_view(file: crate::model::WorkFile) -> FileView {
     FileView {
         path: file.path,
         status: status_name(file.status).to_string(),
-        local_only: file.local_only,
     }
 }
 

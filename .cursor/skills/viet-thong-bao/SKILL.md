@@ -49,7 +49,6 @@ Tiếng Việt và tiếng Trung không viết hoa toàn bộ. Tiếng Anh khôn
 | Thư mục chương trình | thư mục chương trình | 程序文件夹 | program folder |
 | Người sửa | người sửa | 修改人 | author |
 | Nhánh thử | nhánh thử | 试用分支 | try-out branch |
-| Giữ riêng | Giữ riêng máy này | 仅本机保留 | Keep on this computer |
 | Gỡ khỏi bản chung | Gỡ khỏi bản chung | 移出共同版本 | Remove from the shared copy |
 | Ghép | Ghép máy này | 接入本机 | Attach this computer |
 | Ghi đè | Ghi đè ổ này | 覆盖此盘 | Overwrite this drive |

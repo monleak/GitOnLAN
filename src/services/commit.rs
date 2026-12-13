@@ -5,7 +5,6 @@ use crate::l10n::{self, Strings};
 use crate::model::{CommitKind, ShareOutcome};
 use crate::services::pull;
 use crate::services::push::PushReport;
-use crate::util::rel_slash;
 
 pub struct SendReport {
     pub committed: bool,
@@ -78,22 +77,6 @@ pub fn commit_index(ctx: &Ctx, author: &str, message: &str) -> Result<(), AppErr
         .run(GitCall::new(["add", "-A"]).log(LogMode::Always))?;
     if added.code != 0 {
         return Err(classify("", &added));
-    }
-    let local_only: Vec<String> = ctx
-        .read_config()
-        .local_only
-        .into_iter()
-        .map(|path| rel_slash(&path))
-        .collect();
-    if !local_only.is_empty() {
-        let mut args = vec!["reset".to_string(), "-q".into(), "--".into()];
-        args.extend(local_only);
-        let reset = ctx
-            .git
-            .run(GitCall::new(args).literal().log(LogMode::Always))?;
-        if reset.code != 0 {
-            return Err(classify("", &reset));
-        }
     }
     let quiet = ctx.git.run(
         GitCall::new(["diff", "--cached", "--quiet"])

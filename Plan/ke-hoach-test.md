@@ -321,7 +321,6 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 | L3 | P0 | Service | Chưa | Tổ hợp chặn và không chặn |
 | L4 | P1 | Service | Chưa | Nhánh thử |
 | L5 | P1 | Service | Có | Câu ghi vào lịch sử |
-| L6 | P0 | Service | Chưa | Giữ riêng |
 | L7 | P1 | Service | Có | Gỡ và đưa lại |
 | L8 | P0 | Service | Chưa | Bỏ thay đổi |
 | L9 | P1 | Service | Chưa | Tên file đặc biệt và mã cũ |
@@ -330,7 +329,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P0 · Service · Có
 - **Cho:** Đang main. Ổ khớp, máy mới hơn, không tới, trống, hoặc không chung gốc.
-- **Kỳ vọng:** Commit mọi file trừ giữ riêng. Không có gì để gửi thì không tạo commit rỗng. Không đẩy.
+- **Kỳ vọng:** Commit mọi file đang đổi. Không có gì để gửi thì không tạo commit rỗng. Không đẩy.
 
 #### L2. Ổ có commit máy chưa có
 
@@ -355,12 +354,6 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 - **Pri / lớp / test:** P1 · Service · Có
 - **Cho:** Chỉ hai ô bắt buộc. Rồi điền đủ. Đổi ngôn ngữ sau khi lưu.
 - **Kỳ vọng:** Ô trống không có dòng. Có ô phụ thì cách một dòng, đúng thứ tự phần, đã sửa, lý do. Chữ loại theo ngôn ngữ lúc bấm. Message cũ không bị viết lại.
-
-#### L6. Giữ riêng
-
-- **Pri / lớp / test:** P0 · Service · Chưa
-- **Cho:** App.config đang sửa, đánh dấu giữ riêng, rồi bỏ dấu.
-- **Kỳ vọng:** File vẫn trong thư mục và trong nhóm giữ riêng, không vào commit. Danh sách nằm trong .gitonlan của máy này. Bỏ dấu thì lần lưu sau ghi như thường. Bản đã có trên ổ vẫn còn cho máy khác.
 
 #### L7. Gỡ và đưa lại
 
@@ -515,7 +508,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 #### P3. Bốn dấu trên file
 
 - **Pri / lớp / test:** P0 · Giao diện · Chưa
-- **Cho:** Máy có commit riêng đụng file. Hai bên sửa cùng đoạn. File chưa gửi, kể cả giữ riêng. File chưa gửi trùng tên file mới trên ổ.
+- **Cho:** Máy có commit riêng đụng file. Hai bên sửa cùng đoạn. File chưa gửi. File chưa gửi trùng tên file mới trên ổ.
 - **Kỳ vọng:** Đủ bốn dấu: đã sửa, sẽ trùng, đang sửa, bản máy vào data\bo-qua. Có một trong ba dấu sau thì nút mặc định là Để sau. Không thì Đồng ý. Esc luôn Để sau. Không có nút nhận một phần.
 
 #### P4. Mã trên ổ đổi trước khi ghi
