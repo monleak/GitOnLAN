@@ -656,7 +656,7 @@ Trang chỉ gọi lệnh. Quyết định Git nằm trong service, để kiểm 
 cargo tauri build --no-bundle --target x86_64-pc-windows-msvc
 ```
 
-Lệnh này build trang rồi nhúng vào một exe. `.cargo\config.toml` đặt `rustflags` là `-C target-feature=+crt-static` cho target đó. Exe là cửa sổ (`windows_subsystem = "windows"`). Lấy đúng một file `GitOnLAN.exe` trong `target\x86_64-pc-windows-msvc\release\`. File này không chứa runtime WebView2. Chép MinGit vào `git\` cạnh exe, và tạo `git-template` rỗng. Thư mục phát hành chỉ thêm hai thứ đó. Không có `WebView2Loader.dll`, không có thư mục runtime, không có bộ cài WebView2, không có bộ cài của app.
+Lệnh này build trang rồi nhúng vào một exe. `.cargo\config.toml` đặt `rustflags` là `-C target-feature=+crt-static` cho target đó. Exe là cửa sổ (`windows_subsystem = "windows"`). Lấy đúng một file `GitOnLAN.exe` trong `target\x86_64-pc-windows-msvc\release\`. File này không chứa runtime WebView2. Workflow phát hành tải MinGit 2.56.1.2 64-bit, kiểm SHA-256, giải nén vào `git\` cạnh exe, tạo `git-template` rỗng, rồi nén exe cùng hai thư mục đó thành zip của release. Không có `WebView2Loader.dll`, không có thư mục runtime, không có bộ cài WebView2 trong zip, không có bộ cài của app.
 
 ## Kiểm và thứ tự làm
 

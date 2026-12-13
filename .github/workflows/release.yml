@@ -47,7 +47,7 @@ jobs:
       - name: Build GitOnLAN.exe
         run: npm run tauri -- build --no-bundle --target x86_64-pc-windows-msvc
 
-      - name: Zip exe and download WebView2 offline installer
+      - name: Zip exe with MinGit and download WebView2 offline installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -56,15 +56,45 @@ jobs:
             throw "Build did not produce $exe"
           }
 
+          # Stable MinGit, not a release candidate. Layout is cmd\git.exe at the zip root.
+          $mingitVersion = "2.56.1.2"
+          $mingitSha256 = "E9A9CAD9BE796C049D2BF709AADB728D85615011675B8E0C67548BDA66F30D28"
+          $mingitUrl = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-$mingitVersion-64-bit.zip"
+
           $safeTag = $env:RELEASE_TAG -replace '[^\w\.\-]', '_'
           $out = "release-out"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-          $stage = Join-Path $env:RUNNER_TEMP "exe-stage"
+          $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item -LiteralPath $exe -Destination (Join-Path $stage "GitOnLAN.exe")
+
+          $mingitZip = Join-Path $env:RUNNER_TEMP "MinGit-$mingitVersion-64-bit.zip"
+          & curl.exe -L --fail --retry 5 --retry-delay 5 -o $mingitZip $mingitUrl
+          if ($LASTEXITCODE -ne 0) { throw "MinGit download failed: $LASTEXITCODE" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $mingitZip).Hash
+          if ($hash -ne $mingitSha256) { throw "MinGit hash is $hash" }
+
+          $gitDir = Join-Path $stage "git"
+          New-Item -ItemType Directory -Force -Path $gitDir | Out-Null
+          & tar.exe -xf $mingitZip -C $gitDir
+          if ($LASTEXITCODE -ne 0) { throw "MinGit extract failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath (Join-Path $gitDir "cmd\git.exe"))) {
+            throw "MinGit layout missing git\cmd\git.exe"
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $gitDir "LICENSE.txt"))) {
+            throw "MinGit layout missing git\LICENSE.txt"
+          }
+          $versionLine = & (Join-Path $gitDir "cmd\git.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "git --version failed: $LASTEXITCODE" }
+          if ($versionLine -notmatch "2\.56\.1") { throw "Unexpected git version: $versionLine" }
+
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "git-template") | Out-Null
           $zip = Join-Path $out "GitOnLAN-$safeTag-x64.zip"
-          Compress-Archive -Path (Join-Path $stage "GitOnLAN.exe") -DestinationPath $zip
+          if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
 
           # Evergreen Standalone x64 (offline). Link 2124703 is the small online bootstrapper.
           $installer = Join-Path $out "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
@@ -89,11 +119,17 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead($zipItem.FullName)
           try {
             $names = @($archive.Entries | ForEach-Object { $_.Name })
+            $full = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
           } finally {
             $archive.Dispose()
           }
-          if (@($names | Where-Object { $_ -eq "GitOnLAN.exe" }).Count -ne 1 -or $names.Count -ne 1) {
-            throw "Zip must contain only GitOnLAN.exe, found: $($names -join ', ')"
+          foreach ($need in @("GitOnLAN.exe", "git/cmd/git.exe", "git/LICENSE.txt", "git-template/")) {
+            if ($full -notcontains $need) {
+              throw "Zip missing $need"
+            }
+          }
+          if (@($names | Where-Object { $_ -eq "GitOnLAN.exe" }).Count -ne 1) {
+            throw "Zip must contain one GitOnLAN.exe next to git\"
           }
 
           $setup = Get-Item -LiteralPath $installer
