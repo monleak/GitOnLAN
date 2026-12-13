@@ -677,8 +677,9 @@ button.group {
 .btn:hover:not(:disabled) { background: var(--chip); }
 .btn.danger:hover:not(:disabled) { background: var(--del); }
 .primary:disabled { box-shadow: none; }
-.has-ico .ico, .author-btn .ico, .search .ico, .chip .ico { display: grid; }
-.has-ico .ico svg, .author-btn .ico svg, .search .ico svg, .pop .drop svg { display: block; width: 16px; height: 16px; }
+.has-ico .ico, .author-btn .ico, .search .ico, .chip .ico, .pop button .ico { display: grid; }
+.has-ico .ico svg, .author-btn .ico svg, .search .ico svg, .pop .drop svg, .pop button .ico svg { display: block; width: 16px; height: 16px; }
+.pop button .ico { flex: none; }
 .icon-only {
   width: 36px;
   height: 36px;
@@ -970,6 +971,8 @@ html.menu-host .pop { position: absolute; left: 28px; top: 4px; margin: 0; }
   padding: 8px 10px;
 }
 .pop button.marked { display: flex; align-items: center; gap: 10px; }
+.pop button.danger { color: var(--del-ink); }
+.pop button.danger:hover:not(:disabled) { background: var(--del); }
 .flag {
   width: 22px;
   height: 14px;

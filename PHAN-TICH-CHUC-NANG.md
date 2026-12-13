@@ -197,7 +197,7 @@ Trước khi đổi file trong thư mục chương trình, app kiểm các file 
 
 ### Đẩy lên nhiều ổ
 
-Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai. Lưu trên máy không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
+Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng, trừ ổ đã khớp commit với máy này: nút đó ẩn vì không còn gì để đẩy. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn, và bỏ qua ổ đã khớp. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai, trừ ổ đã khớp. Mọi ổ trong lần đẩy đã khớp thì nút trên thanh ẩn. Lưu trên máy không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
 
 - Đã đẩy
 - Không kết nối được
@@ -290,7 +290,7 @@ Quan hệ của một ổ với máy này:
 
 Ổ trống và ổ không chung gốc đứng ngoài phép so giữa các ổ dưới đây.
 
-Giữa các ổ với nhau, ổ nào chứa toàn bộ commit của các ổ kia là ổ mới nhất. Ổ cũ hơn được đánh dấu. Người dùng bấm cập nhật thì app lấy khoá ổ cũ rồi đưa nó lên bằng ổ mới nhất. Bước này chỉ sửa lịch sử trên ổ chung, không sửa thư mục chương trình.
+Giữa các ổ với nhau, ổ nào chứa toàn bộ commit của các ổ kia là ổ mới nhất. Ổ cũ hơn vẫn được nhận ra để cập nhật, nhưng thẻ không hiện nhãn so giữa các ổ. Người dùng bấm cập nhật thì app lấy khoá ổ cũ rồi đưa nó lên bằng ổ mới nhất. Bước này chỉ sửa lịch sử trên ổ chung, không sửa thư mục chương trình.
 
 Hai ổ lệch nhau thì không ổ nào là mới nhất, app không cập nhật ổ nào theo ổ nào. Máy thấy cả hai lấy về từng ổ để gộp, rồi đẩy lên cả hai.
 

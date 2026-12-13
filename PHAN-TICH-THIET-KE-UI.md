@@ -329,18 +329,9 @@ Danh sách ổ là của thư mục chương trình đang mở, đọc từ `.gi
 [Kiểm tra lại] [Lấy về ổ này] [Cập nhật ổ cũ] [Xem khoá]              [Bỏ khỏi danh sách] [Ghi đè ổ này…]
 ```
 
-Cột đường dẫn cắt giữa, tooltip là cả UNC. Cột quan hệ nói ổ đó so với máy này, dùng đúng chữ của bản chức năng:
-
-- Khớp
-- Ổ có bản mới
-- Máy này có bản mới
-- Lệch hai hướng
-- Ổ trống
-- Không chung gốc
+Cột đường dẫn cắt giữa, tooltip là cả UNC. Trên thẻ chỉ có hai nhãn. Kết nối là **Kết nối được** hoặc **Không kết nối được**. Commit so với máy này chỉ hiện khi khác nhau: **Mới hơn máy**, **Cũ hơn máy**, hoặc **Cần gộp** khi hai bên rẽ nhánh. Khớp thì không thêm nhãn. Ổ trống, không chung gốc, và có file sẵn không thành nhãn; nút trên thẻ vẫn theo tình trạng đó.
 
 Ổ trống là đường dẫn tới được nhưng chưa có lịch sử. Không chung gốc là ổ và máy này không có commit chung nào, gặp khi thư mục chương trình đã có Git riêng từ trước.
-
-Ổ nào cũ hơn một ổ khác đang tới được thì cột quan hệ ghi thêm `cũ hơn` và tên máy của ổ mới nhất.
 
 Các cột còn lại: kết quả lần đẩy gần nhất, khoá, rồi commit trên ổ gồm mã ngắn, câu mô tả, tên người, và lúc.
 
@@ -349,7 +340,7 @@ Các nút nằm dưới bảng và bật theo dòng đang chọn. Menu chuột p
 | Nút | Bật khi | Việc làm |
 |---|---|---|
 | **Kiểm tra lại** | Luôn bật | Đọc từng ổ tới được. Không ghi gì lên ổ, không sửa thư mục chương trình |
-| **Đẩy** | Đang ở `main` và đã có ít nhất một ổ | Không chọn ổ nào thì đẩy `main` hiện tại lên mọi ổ đã khai. Đang chọn một hoặc nhiều ổ thì chỉ đẩy các ổ đó. Không tạo commit. Không chọn thì chữ trên nút kèm số commit chưa đẩy. Đang chọn thì chữ kèm số ổ |
+| **Đẩy** | Đang ở `main` và còn ổ chưa khớp | Không chọn ổ nào thì đẩy `main` hiện tại lên mọi ổ đã khai, trừ ổ đã khớp commit với máy này. Đang chọn một hoặc nhiều ổ thì chỉ đẩy các ổ đó, cũng bỏ qua ổ đã khớp. Không tạo commit. Không chọn thì chữ trên nút kèm số commit chưa đẩy. Đang chọn thì chữ kèm số ổ còn phải đẩy. Mọi ổ trong lần đẩy đã khớp thì nút ẩn |
 | **Lấy về ổ này** | Ổ đang chọn có bản mới hoặc lệch hai hướng | Mở hộp thoại xem trước với ổ đó |
 | **Tạo trên ổ này** | Ổ đang chọn là ổ trống, và máy này đang ở `main` | Hỏi một lần, câu hỏi ghi cả đường dẫn. Rồi tạo repo bare trên ổ và đẩy `main` của máy này lên |
 | **Ghép với ổ này…** | Ổ đang chọn không chung gốc với máy này, và máy này đang ở `main` | Mở hộp thoại ghép với ổ đó |
@@ -362,7 +353,7 @@ Các nút nằm dưới bảng và bật theo dòng đang chọn. Menu chuột p
 
 **Lấy về ổ này**, **Tạo trên ổ này**, và **Ghép với ổ này…** dùng chung một chỗ trên hàng nút, vì một ổ chỉ ở một trong ba tình trạng đó. Chữ trên nút theo quan hệ của ổ đang chọn. Ổ không ở tình trạng nào thì nút mang chữ **Lấy về ổ này** và tắt. Hàng nút nhờ vậy vẫn vừa cửa sổ 880 pixel.
 
-Mỗi thẻ là một hình chữ nhật nằm ngang. Danh sách hẹp thì một cột, thẻ hết bề rộng. Bề ngang đủ cho hai thẻ từ khoảng 640px mỗi thẻ thì chia thêm cột, số cột tăng theo chỗ trống. Trái là ô chọn, tên máy và đường dẫn. Giữa là kết nối, quan hệ, lần đẩy và commit trên ổ. Phải là các nút của thẻ. Mỗi thẻ ổ có ô chọn và nút **Đẩy ổ này**, trừ ổ trống và ổ không chung gốc. Lần đẩy gần nhất hiện trên thẻ: đã đẩy, không kết nối được, ổ có bản mới, đang bị khoá, hoặc lỗi kèm câu Git. Trong lúc đẩy, thẻ đó ghi đang đẩy. Ổ nào là bản mới nhất trong các ổ đang có bản máy này chưa có thì thẻ mang dấu **Đề xuất**.
+Mỗi thẻ là một hình chữ nhật nằm ngang. Danh sách hẹp thì một cột, thẻ hết bề rộng. Bề ngang đủ cho hai thẻ từ khoảng 640px mỗi thẻ thì chia thêm cột, số cột tăng theo chỗ trống. Trái là ô chọn, tên máy và đường dẫn. Giữa là kết nối, quan hệ, lần đẩy và commit trên ổ. Phải là các nút của thẻ. Mỗi thẻ ổ có ô chọn và nút **Đẩy ổ này**, trừ ổ trống, ổ không chung gốc, và ổ đã khớp commit với máy này. Ổ đã khớp thì nút đẩy trên thẻ và trong menu ẩn. Lần đẩy gần nhất hiện trên thẻ khi vừa đẩy: đã đẩy, không kết nối được, mới hơn máy, đang bị khoá, hoặc lỗi kèm câu Git. Trong lúc đẩy, thẻ đó ghi đang đẩy. Dấu **Đề xuất** chỉ nằm trong hộp chọn ổ lúc lấy về, không nằm trên thẻ.
 
 Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đang mở, rồi đọc ổ đó. Ổ chưa có lịch sử hiện là ổ trống. App không tự tạo repo bare khi thêm ổ hay khi đẩy. Việc đó chỉ chạy ở lần tạo bản gốc và ở nút **Tạo trên ổ này**, để gõ sai đường dẫn không sinh ra một repo lạ.
 
@@ -667,7 +658,7 @@ Lưu, khi ổ chưa có gì mới: tab Đang sửa, form, nút lưu, danh sách 
 
 Lưu, khi ổ có bản mới: nút lưu, chưa tạo lần lưu, form giữ nguyên, hộp thoại xem trước.
 
-Đẩy: tab Ổ chung, **Đẩy ổ này** trên một thẻ, hoặc chọn nhiều thẻ rồi **Đẩy**. Không chọn thì nút trên thanh đẩy mọi ổ. Kết quả và lỗi hiện trên thẻ. Ổ có bản mới thì hộp thoại chọn ổ rồi xem trước. Ổ đang khoá thì hộp thoại khoá cho ổ đó, các ổ khác vẫn chạy.
+Đẩy: tab Ổ chung, **Đẩy ổ này** trên một thẻ, hoặc chọn nhiều thẻ rồi **Đẩy**. Ổ đã khớp commit với máy này thì không có nút đó và không nằm trong lần đẩy. Không chọn thì nút trên thanh đẩy mọi ổ còn lại. Mọi ổ đã khớp thì nút trên thanh ẩn. Kết quả và lỗi hiện trên thẻ. Ổ có bản mới thì hộp thoại chọn ổ rồi xem trước. Ổ đang khoá thì hộp thoại khoá cho ổ đó, các ổ khác vẫn chạy.
 
 Lấy về: thấy số trên **Lấy về**, bấm. Nhiều ổ thì chọn ổ, ổ đề xuất được đánh dấu. Rồi hộp thoại xem trước, **Đồng ý** rồi thư mục mới đổi. **Để sau** thì thư mục giữ nguyên.
 

@@ -277,8 +277,7 @@ function relationText(row: ShareRow) {
     unrelated: "shares.rel.unrelated",
     occupied: "shares.rel.occupied",
   };
-  const base = s()[keys[row.relation]] || row.relation;
-  return row.olderThan ? `${base}, ${fmt(s()["shares.rel.older"], [row.olderThan])}` : base;
+  return s()[keys[row.relation]] || row.relation;
 }
 
 type ListedShare = ShareRow & { pending: boolean };
@@ -1061,22 +1060,16 @@ function sharesView(snap: Snapshot) {
     iconBtn(s()["common.add"], "plus", () => { void guard(() => addShare(input.value)); }, ui.busy || !snap.bound),
   );
   const rows = shareRows(snap);
-  const forked = rows.filter((row) => row.relation === "diverged");
   node.append(line);
-  if (forked.length) {
-    const names = forked.map((row) => row.host || hostOf(row.url)).join(", ");
-    node.append(el("div", "fork-note", `${s()["shares.rel.diverged"]}: ${names}`));
-  }
   const grid = el("div", "share-cards");
   grid.dataset.scroll = "shares";
-  const suggested = suggestedShare(rows);
   if (!rows.length) grid.append(el("div", "empty", s()["status.no_share"]));
-  for (const row of rows) grid.append(shareCard(snap, row, suggested));
+  for (const row of rows) grid.append(shareCard(snap, row));
   node.append(grid, el("div", "meta", footLine(snap)), shareToolbar(snap));
   return node;
 }
 
-function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
+function shareCard(snap: Snapshot, row: ListedShare) {
   const forked = row.relation === "diverged";
   const classes = ["share-card"];
   if (row.url === ui.share) classes.push("on");
@@ -1107,15 +1100,9 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
   names.append(path);
   id.append(shareCheck(row), names);
   const tags = el("div", "share-tags");
-  if (row.url === suggested) tags.append(el("span", "tag add", s()["shares.suggest"]));
   tags.append(connTag(row));
   const relation = relationTag(row);
   if (relation) tags.append(relation);
-  if (row.lockMachine) {
-    const lock = el("span", "tag warn", `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`);
-    lock.title = s()["shares.col.lock"];
-    tags.append(lock);
-  }
   const mid = el("div", "share-mid");
   mid.append(tags, commitBlock(row));
   const state = pushState(snap, row);
@@ -1129,36 +1116,20 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
 
 function connTag(row: ListedShare) {
   if (row.pending) return el("span", "tag wait", s()["shares.checking"]);
-  const presence = row.presence || (row.reachable ? "reachable" : "unreachable");
-  const tones: Record<string, string> = {
-    reachable: "ok",
-    unreachable: "bad",
-    missing: "bad",
-    denied: "bad",
-    failed: "bad",
-  };
-  const keys: Record<string, string> = {
-    reachable: "shares.reachable",
-    unreachable: "shares.unreachable",
-    missing: "shares.missing",
-    denied: "shares.denied",
-    failed: "shares.failed",
-  };
-  return el("span", `tag ${tones[presence] || "wait"}`, s()[keys[presence]] || s()["shares.dash"]);
+  const on = row.presence === "reachable" || (!row.presence && row.reachable);
+  return el("span", on ? "tag ok" : "tag bad", s()[on ? "shares.reachable" : "shares.missing"]);
 }
 
 function relationTag(row: ListedShare) {
-  if (row.pending || !row.relation) return null;
-  const tones: Record<string, string> = {
-    match: "ok",
-    local: "info",
+  if (row.pending || !row.reachable) return null;
+  const shown: Record<string, string> = {
     newer: "warn",
-    empty: "warn",
-    unrelated: "warn",
-    occupied: "warn",
+    local: "info",
     diverged: "bad",
   };
-  return el("span", `tag ${tones[row.relation] || "wait"}`, relationText(row));
+  const tone = shown[row.relation];
+  if (!tone) return null;
+  return el("span", `tag ${tone}`, relationText(row));
 }
 
 function commitBlock(row: ListedShare) {
@@ -1226,21 +1197,15 @@ function outcomeDetail(item: Outcome) {
   return detail || s()["err.unknown"];
 }
 
-function suggestedShare(rows: ListedShare[]) {
-  const ahead = pullCandidates(rows);
-  const open = ahead.filter((row) => !row.olderThan);
-  if (open.length === 1) return open[0].url;
-  if (open.length > 1 && open.every((row) => row.relation === "newer")) return open[0].url;
-  return "";
-}
-
-function pullCandidates(rows: ListedShare[]) {
-  return rows.filter((row) => !row.pending && row.reachable && (row.relation === "newer" || row.relation === "diverged"));
-}
-
 function sharePushable(row: ListedShare | undefined) {
-  if (!row || row.pending || !row.reachable) return false;
+  if (!row || row.pending || !row.reachable || row.relation === "match") return false;
   return row.relation !== "empty" && row.relation !== "unrelated" && row.relation !== "occupied";
+}
+
+function pushTargets(snap: Snapshot, picked: string[]) {
+  const rows = shareRows(snap);
+  const chosen = picked.length ? picked : snap.shares;
+  return chosen.filter((url) => rows.find((row) => row.url === url)?.relation !== "match");
 }
 
 function pickedUrls(snap: Snapshot) {
@@ -1284,18 +1249,22 @@ function menuButton(row: ListedShare) {
 function shareToolbar(snap: Snapshot) {
   const older = snap.rows.some((item) => item.olderThan);
   const picked = pickedUrls(snap);
+  const targets = pushTargets(snap, picked);
+  const chosen = picked.length ? picked : snap.shares;
+  const matchedOnly = chosen.length > 0 && targets.length === 0;
   const outgoing = snap.outgoing && snap.outgoing > 0 ? snap.outgoing : 0;
   const pushLabel = picked.length
-    ? fmt(s()["shares.push_selected_n"], [String(picked.length)])
+    ? fmt(s()["shares.push_selected_n"], [String(targets.length)])
     : outgoing ? fmt(s()["toolbar.push_n"], [String(outgoing)]) : s()["toolbar.push"];
-  const pushBtn = button("btn", pushLabel, () => { void guard(() => doPush(picked)); }, ui.busy || !onMain(snap) || snap.shares.length === 0, "up");
-  pushBtn.title = picked.length ? s()["shares.push_selected_hint"] : s()["shares.push_all_hint"];
   const node = el("div", "actions");
-  node.append(
-    iconBtn(s()["shares.refresh"], "refresh", () => { void guard(refreshProbe); }, ui.busy),
-    pushBtn,
-    button("btn", s()["shares.update_old"], () => { void guard(updateOlder); }, ui.busy || !older || !onMain(snap), "up"),
-  );
+  node.append(iconBtn(s()["shares.refresh"], "refresh", () => { void guard(refreshProbe); }, ui.busy));
+  if (!matchedOnly) {
+    const narrowed = picked.length > 0 || targets.length !== snap.shares.length;
+    const pushBtn = button("btn", pushLabel, () => { void guard(() => doPush(narrowed ? targets : [])); }, ui.busy || !onMain(snap) || snap.shares.length === 0, "up");
+    pushBtn.title = picked.length ? s()["shares.push_selected_hint"] : s()["shares.push_all_hint"];
+    node.append(pushBtn);
+  }
+  node.append(button("btn", s()["shares.update_old"], () => { void guard(updateOlder); }, ui.busy || !older || !onMain(snap), "up"));
   return node;
 }
 
@@ -2362,13 +2331,17 @@ async function shareMenu(x: number, y: number) {
   const snap = current();
   const row = shareRows(snap).find((item) => item.url === ui.share);
   const slot = slotAction(snap, row);
-  const id = await menuAt(x, y, [
-    { id: "push", label: s()["shares.push_one"], disabled: !sharePushable(row) || !onMain(snap) || ui.busy },
-    { id: "slot", label: slot.label, disabled: !slot.enabled },
-    { id: "lock", label: s()["shares.view_lock"], disabled: !row?.lockMachine },
-    { id: "remove", label: s()["shares.remove"], disabled: !row || ui.busy },
-    { id: "overwrite", label: s()["shares.overwrite"], disabled: row?.relation !== "diverged" || !onMain(snap) },
-  ]);
+  const items: MenuItem[] = [];
+  if (row?.relation !== "match") {
+    items.push({ id: "push", label: s()["shares.push_one"], icon: "up", disabled: !sharePushable(row) || !onMain(snap) || ui.busy });
+  }
+  items.push(
+    { id: "slot", label: slot.label, icon: slot.icon, disabled: !slot.enabled },
+    { id: "lock", label: s()["shares.view_lock"], icon: "lock", disabled: !row?.lockMachine },
+    { id: "remove", label: s()["shares.remove"], icon: "minus", disabled: !row || ui.busy },
+    { id: "overwrite", label: s()["shares.overwrite"], icon: "alert", danger: true, disabled: row?.relation !== "diverged" || !onMain(snap) },
+  );
+  const id = await menuAt(x, y, items);
   if (id === "push" && row) await guard(() => doPush([row.url]));
   else if (id === "slot") await guard(() => runSlot(slot.run, row));
   else if (id === "lock" && row) await viewLock(row);
@@ -2540,7 +2513,7 @@ async function applyAuthorMenu(result: MenuOutcome) {
   if (changed) render();
 }
 
-type MenuItem = { id: string; label: string; detail?: string; mark?: string; drop?: string; on?: boolean; disabled?: boolean; title?: string };
+type MenuItem = { id: string; label: string; detail?: string; mark?: string; icon?: Glyph; danger?: boolean; drop?: string; on?: boolean; disabled?: boolean; title?: string };
 type MenuInput = { value: string; placeholder: string };
 type MenuOutcome = { pick: string; text: string; dropped: string[] };
 type MenuWork = { x: number; y: number; w: number; h: number };
@@ -2742,14 +2715,16 @@ function fillPop(pop: HTMLElement, items: MenuItem[], input: MenuInput | null, n
     node.type = "button";
     node.disabled = Boolean(item.disabled);
     if (item.title) node.title = item.title;
+    if (item.danger) node.classList.add("danger");
+    if (item.icon || item.mark) node.classList.add("marked");
+    if (item.icon) node.append(chipIcon(item.icon));
     if (item.mark) {
-      node.classList.add("marked");
       const badge = el("span", "flag");
       badge.innerHTML = item.mark;
       node.append(badge);
     }
     if (item.detail) node.append(el("div", "", item.label), el("div", "path", item.detail));
-    else if (item.mark) node.append(el("span", "", item.label));
+    else if (item.icon || item.mark) node.append(el("span", "", item.label));
     else node.textContent = item.label;
     node.addEventListener("click", () => { if (!item.disabled) act(item.id, ""); });
     list.append(node);
@@ -2885,7 +2860,7 @@ function guessMenu(spec: MenuSpec) {
   let width = spec.narrow ? 180 : 220;
   let height = 12;
   for (const item of spec.items) {
-    width = Math.max(width, Math.min(420, item.label.length * 8 + (item.detail ? 24 : 20) + (item.mark ? 30 : 0) + (item.drop ? 28 : 0)));
+    width = Math.max(width, Math.min(420, item.label.length * 8 + (item.detail ? 24 : 20) + (item.mark ? 30 : 0) + (item.icon ? 26 : 0) + (item.drop ? 28 : 0)));
     height += item.detail ? 52 : 36;
   }
   if (spec.input) height += 42;
