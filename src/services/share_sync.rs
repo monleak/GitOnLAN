@@ -12,6 +12,13 @@ pub fn inspect(ctx: &Ctx) -> Result<Watch, AppError> {
     Ok(watch)
 }
 
+/// Đọc lại quan hệ và commit trên từng ổ từ ref vừa fetch hoặc vừa đẩy, không ra mạng.
+pub fn recall(ctx: &Ctx) -> Result<Watch, AppError> {
+    let mut watch = share_watch::recall(ctx)?;
+    apply_older(ctx, &mut watch.rows)?;
+    Ok(watch)
+}
+
 pub fn update_older(
     ctx: &Ctx,
     choice: &dyn Fn(&str, &LockInfo) -> LockAction,

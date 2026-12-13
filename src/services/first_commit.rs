@@ -161,6 +161,7 @@ pub fn publish(
     };
     drop(lock);
     if output.code == 0 {
+        push::note_pushed(ctx, share, "HEAD");
         ShareOutcome::Pushed
     } else {
         push::outcome_from(classify(share, &output))

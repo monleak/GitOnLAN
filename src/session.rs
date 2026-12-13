@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -26,6 +26,7 @@ pub struct Slots {
     pub missing: AtomicBool,
     pub prompt: Mutex<Prompt>,
     pub watch: Mutex<Option<Watch>>,
+    pub watch_gen: AtomicU64,
     pub outcomes: Mutex<Vec<(String, crate::model::ShareOutcome)>>,
     pub attach: Mutex<Option<AttachSession>>,
     pub preview: Mutex<Option<PullPreview>>,
@@ -55,6 +56,7 @@ impl Session {
                 missing: AtomicBool::new(missing),
                 prompt: Mutex::new(prompt),
                 watch: Mutex::new(None),
+                watch_gen: AtomicU64::new(0),
                 outcomes: Mutex::new(Vec::new()),
                 attach: Mutex::new(None),
                 preview: Mutex::new(None),

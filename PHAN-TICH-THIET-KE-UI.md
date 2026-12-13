@@ -360,7 +360,7 @@ Các nút nằm dưới bảng và bật theo dòng đang chọn. Menu chuột p
 
 **Lấy về ổ này**, **Tạo trên ổ này**, và **Ghép với ổ này…** dùng chung một chỗ trên hàng nút, vì một ổ chỉ ở một trong ba tình trạng đó. Chữ trên nút theo quan hệ của ổ đang chọn. Ổ không ở tình trạng nào thì nút mang chữ **Lấy về ổ này** và tắt. Hàng nút nhờ vậy vẫn vừa cửa sổ 880 pixel.
 
-Mỗi thẻ ổ có ô chọn và nút **Đẩy ổ này**, trừ ổ trống và ổ không chung gốc. Lần đẩy gần nhất hiện trên thẻ: đã đẩy, không kết nối được, ổ có bản mới, đang bị khoá, hoặc lỗi kèm câu Git. Trong lúc đẩy, thẻ đó ghi đang đẩy. Ổ nào là bản mới nhất trong các ổ đang có bản máy này chưa có thì thẻ mang dấu **Đề xuất**.
+Mỗi thẻ là một hình chữ nhật nằm ngang. Danh sách hẹp thì một cột, thẻ hết bề rộng. Bề ngang đủ cho hai thẻ từ khoảng 640px mỗi thẻ thì chia thêm cột, số cột tăng theo chỗ trống. Trái là ô chọn, tên máy và đường dẫn. Giữa là kết nối, quan hệ, lần đẩy và commit trên ổ. Phải là các nút của thẻ. Mỗi thẻ ổ có ô chọn và nút **Đẩy ổ này**, trừ ổ trống và ổ không chung gốc. Lần đẩy gần nhất hiện trên thẻ: đã đẩy, không kết nối được, ổ có bản mới, đang bị khoá, hoặc lỗi kèm câu Git. Trong lúc đẩy, thẻ đó ghi đang đẩy. Ổ nào là bản mới nhất trong các ổ đang có bản máy này chưa có thì thẻ mang dấu **Đề xuất**.
 
 Thêm một ổ chỉ lưu đường dẫn vào `.gitonlan` của thư mục đang mở, rồi đọc ổ đó. Ổ chưa có lịch sử hiện là ổ trống. App không tự tạo repo bare khi thêm ổ hay khi đẩy. Việc đó chỉ chạy ở lần tạo bản gốc và ở nút **Tạo trên ổ này**, để gõ sai đường dẫn không sinh ra một repo lạ.
 

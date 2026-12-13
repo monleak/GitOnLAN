@@ -807,20 +807,31 @@ function shareCard(snap: Snapshot, row: ListedShare, suggested: string) {
     render();
     void shareMenu(x, y);
   });
-  const head = el("div", "share-head");
-  head.append(shareCheck(row), el("div", "host", row.host || hostOf(row.url)), menuButton(row));
+  const id = el("div", "share-id");
+  const names = el("div", "share-names");
+  names.append(el("div", "host", row.host || hostOf(row.url)));
   const path = el("div", "path", row.url);
   path.title = row.url;
+  names.append(path);
+  id.append(shareCheck(row), names);
   const tags = el("div", "share-tags");
   if (row.url === suggested) tags.append(el("span", "tag add", s()["shares.suggest"]));
   tags.append(connTag(row));
   const relation = relationTag(row);
   if (relation) tags.append(relation);
-  card.append(head, path, tags, commitBlock(row));
+  if (row.lockMachine) {
+    const lock = el("span", "tag del", `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`);
+    lock.title = s()["shares.col.lock"];
+    tags.append(lock);
+  }
+  const mid = el("div", "share-mid");
+  mid.append(tags, commitBlock(row));
   const state = pushState(snap, row);
-  if (state) card.append(state);
-  if (row.lockMachine) card.append(fact(s()["shares.col.lock"], `${row.lockMachine}${row.lockUser ? ` · ${row.lockUser}` : ""}`));
-  card.append(cardActions(snap, row));
+  card.append(id, mid, cardActions(snap, row));
+  if (state) {
+    if (state.dataset.inline === "1") tags.append(state);
+    else card.append(state);
+  }
   return card;
 }
 
@@ -838,7 +849,6 @@ function relationTag(row: ListedShare) {
 
 function commitBlock(row: ListedShare) {
   const box = el("div", "drive-commit");
-  box.append(el("div", "cap", s()["shares.col.commit"]));
   if (!row.oid) {
     box.append(el("div", "note", row.pending ? s()["shares.checking"] : s()["shares.dash"]));
     return box;
@@ -846,12 +856,6 @@ function commitBlock(row: ListedShare) {
   box.append(el("div", "subject", row.summary || s()["shares.dash"]));
   box.append(el("div", "meta", [row.oid.slice(0, 7), row.author, row.when].filter(Boolean).join(" · ")));
   return box;
-}
-
-function fact(label: string, value: string) {
-  const line = el("div", "fact");
-  line.append(el("span", "cap", label), el("span", "", value));
-  return line;
 }
 
 function shareCheck(row: ListedShare) {
@@ -885,6 +889,7 @@ function pushBox(tone: string, label: string, detail: string) {
   const box = el("div", `push-state ${tone}`);
   box.append(el("div", "label", label));
   if (detail) box.append(el("div", "detail", detail));
+  else box.dataset.inline = "1";
   return box;
 }
 
@@ -941,9 +946,9 @@ function cardActions(snap: Snapshot, row: ListedShare) {
   if (row.relation === "diverged") {
     node.append(button("btn danger", s()["shares.overwrite"], () => { pickShareRow(row.url); void guard(() => overwrite(row)); }, ui.busy || !onMain(snap), "alert"));
   }
-  node.append(el("span", "spacer"));
   if (row.lockMachine) node.append(iconBtn(s()["shares.view_lock"], "lock", () => { pickShareRow(row.url); void viewLock(row); }, false));
   node.append(iconBtn(s()["shares.remove"], "minus", () => { pickShareRow(row.url); void guard(() => removeShare(row)); }, ui.busy));
+  node.append(menuButton(row));
   return node;
 }
 

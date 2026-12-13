@@ -345,6 +345,16 @@ fn guard<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(|err| err.into_inner())
 }
 
+fn store_watch(session: &Session) {
+    if session.ctx.git.project().is_none() || !git::repo_info(&session.ctx.git).has_commit {
+        return;
+    }
+    if let Ok(watch) = share_sync::recall(&session.ctx) {
+        *guard(&session.slots.watch) = Some(watch);
+        session.slots.watch_gen.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 fn emit_committed(app: &AppHandle) {
     let _ = app.emit("committed", true);
 }
@@ -555,6 +565,7 @@ pub async fn push_shares(
         let _busy = mark_busy(&session.ctx);
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
         let report = push::push_listed(&session.ctx, &urls, &choice)?;
+        store_watch(&session);
         Ok(push_view(&session, &report.items))
     })
     .await
@@ -627,8 +638,11 @@ pub async fn probe(session: State<'_, Session>) -> Result<Snapshot, CmdError> {
     let session = session.inner().clone();
     block(move || {
         if session.ctx.git.project().is_some() && git::repo_info(&session.ctx.git).has_commit {
+            let seen = session.slots.watch_gen.load(Ordering::SeqCst);
             let watch = share_sync::inspect(&session.ctx)?;
-            *guard(&session.slots.watch) = Some(watch);
+            if session.slots.watch_gen.load(Ordering::SeqCst) == seen {
+                *guard(&session.slots.watch) = Some(watch);
+            }
         }
         build_snapshot(&session)
     })
@@ -795,6 +809,7 @@ pub async fn seed_share(
         let _busy = mark_busy(&session.ctx);
         let choice = |name: &str, info: &LockInfo| session.gate.ask_lock(&app, name, info);
         let outcome = first_commit::seed_empty(&session.ctx, &share, &choice)?;
+        store_watch(&session);
         let items = vec![(share, outcome)];
         Ok(push_view(&session, &items).outcomes)
     })
@@ -811,6 +826,7 @@ pub async fn update_older(
         let _busy = mark_busy(&session.ctx);
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
         let report = share_sync::update_older(&session.ctx, &choice)?;
+        store_watch(&session);
         Ok(push_view(&session, &report.items))
     })
     .await
@@ -848,6 +864,7 @@ pub async fn run_overwrite(app: AppHandle, session: State<'_, Session>) -> Resul
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
         overwrite::run(&session.ctx, &plan, &choice)?;
         *guard(&session.slots.overwrite) = None;
+        store_watch(&session);
         Ok(())
     })
     .await
@@ -983,6 +1000,7 @@ pub async fn create_first(
         let progress = |share: &str| emit_progress(&app, share);
         let choice = |share: &str, info: &LockInfo| session.gate.ask_lock(&app, share, info);
         let report = first_commit::create_first(&session.ctx, &patterns, &progress, &choice)?;
+        store_watch(&session);
         Ok(push_view(&session, &report.outcomes).outcomes)
     })
     .await

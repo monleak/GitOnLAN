@@ -399,6 +399,57 @@ fn empty_share_is_not_created_by_push() {
 }
 
 #[test]
+fn push_points_each_share_at_the_new_commit() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("push-tip", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(&project).unwrap();
+    project::bind(&ctx, &project).unwrap();
+    project::ensure_repo(&ctx).unwrap();
+    commit_file(&ctx, Path::new("a.txt"), "a\n");
+    let first = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    let share_path = share.to_string_lossy().to_string();
+    project::add_share(&ctx, &share_path);
+    let seeded = first_commit::seed_empty(&ctx, &share_path, &|_, _| LockAction::Skip).unwrap();
+    assert!(matches!(seeded, ShareOutcome::Pushed));
+    assert_eq!(
+        git::rev_parse(&ctx.git, &crate::util::share_ref(&share_path)).unwrap(),
+        first
+    );
+
+    commit_file(&ctx, Path::new("b.txt"), "b\n");
+    let second = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    assert_ne!(first, second);
+    let report = push::push_all(&ctx, &|_, _| LockAction::Skip).unwrap();
+    assert!(matches!(report.items[0].1, ShareOutcome::Pushed));
+    assert_eq!(
+        git::rev_parse(&ctx.git, &crate::util::share_ref(&share_path)).unwrap(),
+        second
+    );
+    let remote = raw(&ctx, &share, &["rev-parse", "refs/heads/main"]);
+    assert!(
+        remote.status.success(),
+        "{}",
+        String::from_utf8_lossy(&remote.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&remote.stdout).trim(), second);
+
+    let row = share_watch::recall(&ctx)
+        .unwrap()
+        .rows
+        .into_iter()
+        .next()
+        .unwrap();
+    assert_eq!(row.oid, second);
+    assert_eq!(row.relation, Some(Relation::Match));
+    assert_eq!(row.summary, "note");
+    let tips = history::share_tips(&ctx);
+    assert!(tips.iter().all(|(_, oid)| oid == &second));
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
 fn unrelated_attach_keeps_backup_until_cancel() {
     let Some(git) = git_exe() else { return };
     let (root, ctx) = temp_app("unrelated", &git);

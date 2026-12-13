@@ -39,14 +39,28 @@ pub struct Watch {
 }
 
 pub fn watch(ctx: &Ctx) -> Result<Watch, AppError> {
-    let shares = ctx.read_config().shares;
     let mut rows = Vec::new();
-    for share in &shares {
+    for share in ctx.read_config().shares {
         if ctx.busy.load(Ordering::SeqCst) {
             break;
         }
-        rows.push(read_share(ctx, share));
+        rows.push(read_share(ctx, &share));
     }
+    finish(ctx, rows)
+}
+
+/// Cùng bảng với `watch`, nhưng lấy commit từ ref đã có trên máy. Dùng ngay sau khi đẩy.
+pub fn recall(ctx: &Ctx) -> Result<Watch, AppError> {
+    let rows = ctx
+        .read_config()
+        .shares
+        .iter()
+        .map(|share| read_cached(ctx, share))
+        .collect();
+    finish(ctx, rows)
+}
+
+fn finish(ctx: &Ctx, rows: Vec<ShareSnapshot>) -> Result<Watch, AppError> {
     let reached: Vec<_> = rows
         .iter()
         .filter(|row| row.relation.is_some_and(|relation| relation.counts()))
@@ -101,8 +115,20 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
         }
         Err(AppError::ShareUnreachable(_)) => return empty(share, host, false, lock),
         Err(_) => return empty(share, host, true, lock),
-        Ok(()) => {}
+        Ok(()) => describe(ctx, share, host, lock),
     }
+}
+
+fn read_cached(ctx: &Ctx, share: &str) -> ShareSnapshot {
+    let host = share_host(share);
+    let lock = share_lock::read(share);
+    if !can_reach(share) {
+        return empty(share, host, false, lock);
+    }
+    describe(ctx, share, host, lock)
+}
+
+fn describe(ctx: &Ctx, share: &str, host: String, lock: Option<LockInfo>) -> ShareSnapshot {
     let Ok(oid) = git::rev_parse(&ctx.git, &share_ref(share)) else {
         let mut row = empty(share, host, true, lock);
         row.relation = Some(Relation::Empty);

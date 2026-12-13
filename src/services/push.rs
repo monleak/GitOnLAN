@@ -195,10 +195,26 @@ fn push_ref(ctx: &Ctx, share: &str, src: &str, lease: Option<&str>) -> ShareOutc
         Err(err) => return outcome_from(err),
     };
     if output.code == 0 {
+        note_pushed(ctx, share, src);
         ShareOutcome::Pushed
     } else {
         outcome_from(classify(share, &output))
     }
+}
+
+/// Trỏ ref của ổ tới commit vừa đẩy. Lịch sử và cột commit trên ổ đọc ref này,
+/// không chờ lần fetch sau.
+pub fn note_pushed(ctx: &Ctx, share: &str, src: &str) {
+    let Ok(oid) = git::rev_parse(&ctx.git, src) else {
+        return;
+    };
+    let reference = share_ref(share);
+    let _ = ctx.git.run(
+        GitCall::new(["update-ref", &reference, &oid])
+            .worktree(false)
+            .label(share)
+            .log(LogMode::Silent),
+    );
 }
 
 pub fn hold_lock(

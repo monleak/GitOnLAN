@@ -408,7 +408,7 @@ Chỉ chạy khi đang ở `main`, từ nút **Đẩy** ở tab Ổ chung.
    - Ổ trùng `main`: đã đẩy, không làm gì thêm.
    - Ổ có commit mà `main` chưa có: không đẩy. Kết quả là ổ có bản mới, phải lấy về trước. Commit vừa tạo vẫn nằm trên máy.
 3. Lấy khoá. Đang có khoá: đang bị máy khác khoá. Người dùng chờ thì thử lại sau, hoặc bỏ qua ổ này.
-4. `git push <url> main:refs/heads/main`, không `--force`. Ổ vừa nhận commit của máy khác sau bước 2 thì Git từ chối. Kết quả cũng là ổ có bản mới.
+4. `git push <url> main:refs/heads/main`, không `--force`. Thành công thì `git update-ref <ref ổ> <commit vừa đẩy>`, để cột commit trên ổ và tên ổ trong lịch sử trỏ đúng bản mới ngay. Ổ vừa nhận commit của máy khác sau bước 2 thì Git từ chối. Kết quả cũng là ổ có bản mới.
 5. Thả khoá.
 
 Một ổ lỗi không dừng các ổ sau. Chạy hết các ổ, nếu có ổ báo bản mới thì mở luồng lấy bản về. Lấy xong thì đẩy lại các ổ chưa nhận.
