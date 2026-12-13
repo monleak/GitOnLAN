@@ -17,8 +17,8 @@ use crate::services::history::HistoryRow;
 use crate::services::pull::{PullPreview, PullSource};
 use crate::services::share_watch::ShareSnapshot;
 use crate::services::{
-    attach, branch, commit, conflict, first_commit, history, overwrite, project, pull, push,
-    settings, share_lock, share_probe, share_sync, working_files,
+    app_update, attach, branch, commit, conflict, first_commit, history, overwrite, project, pull,
+    push, settings, share_lock, share_probe, share_sync, working_files,
 };
 use crate::session::{self, Prompt, Session, conflict_kind};
 use crate::util::{self, share_host};
@@ -112,6 +112,7 @@ pub struct Snapshot {
     ignore: Vec<String>,
     ignore_present: Vec<String>,
     pending_attach: bool,
+    version: String,
 }
 
 #[derive(serde::Serialize)]
@@ -395,6 +396,18 @@ pub async fn resume_attach(session: State<'_, Session>) -> Result<Option<AttachV
             .map(|item| attach_view(&item)))
     })
     .await
+}
+
+#[tauri::command]
+pub async fn check_app_update() -> bool {
+    tauri::async_runtime::spawn_blocking(app_update::newer_release)
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn open_app_release() {
+    shell::open_url(app_update::RELEASE_PAGE);
 }
 
 #[tauri::command]
@@ -1345,6 +1358,7 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
             .as_ref()
             .is_some_and(|item| item.resumed),
         project_path,
+        version: app_update::VERSION.to_string(),
     })
 }
 

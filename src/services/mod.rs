@@ -1,3 +1,4 @@
+pub mod app_update;
 pub mod attach;
 pub mod branch;
 pub mod commit;

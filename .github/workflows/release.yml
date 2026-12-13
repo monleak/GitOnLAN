@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build exe
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo
+        uses: swatinem/rust-cache@v2
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build GitOnLAN.exe
+        run: npm run tauri -- build --no-bundle --target x86_64-pc-windows-msvc
+
+      - name: Zip exe and download WebView2 offline installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "target\x86_64-pc-windows-msvc\release\GitOnLAN.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
+            throw "Build did not produce $exe"
+          }
+
+          $safeTag = $env:RELEASE_TAG -replace '[^\w\.\-]', '_'
+          $out = "release-out"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          $stage = Join-Path $env:RUNNER_TEMP "exe-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -LiteralPath $exe -Destination (Join-Path $stage "GitOnLAN.exe")
+          $zip = Join-Path $out "GitOnLAN-$safeTag-x64.zip"
+          Compress-Archive -Path (Join-Path $stage "GitOnLAN.exe") -DestinationPath $zip
+
+          # Evergreen Standalone x64 (offline). Link 2124703 is the small online bootstrapper.
+          $installer = Join-Path $out "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+          & curl.exe -L --fail --retry 5 --retry-delay 5 -o $installer "https://go.microsoft.com/fwlink/?linkid=2124701"
+          if ($LASTEXITCODE -ne 0) { throw "WebView2 download failed: $LASTEXITCODE" }
+
+          function Read-Head([string]$path) {
+            $fs = [System.IO.File]::OpenRead($path)
+            try {
+              return @($fs.ReadByte(), $fs.ReadByte())
+            } finally {
+              $fs.Dispose()
+            }
+          }
+
+          $zipItem = Get-Item -LiteralPath $zip
+          $zipHead = Read-Head $zipItem.FullName
+          if ($zipHead[0] -ne 0x50 -or $zipHead[1] -ne 0x4B) {
+            throw "Zip is not a zip file"
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipItem.FullName)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.Name })
+          } finally {
+            $archive.Dispose()
+          }
+          if (@($names | Where-Object { $_ -eq "GitOnLAN.exe" }).Count -ne 1 -or $names.Count -ne 1) {
+            throw "Zip must contain only GitOnLAN.exe, found: $($names -join ', ')"
+          }
+
+          $setup = Get-Item -LiteralPath $installer
+          if ($setup.Length -lt 50MB) {
+            throw "WebView2 installer is $($setup.Length) bytes. Expected the offline standalone installer (well over 50 MB), not the bootstrapper."
+          }
+          $setupHead = Read-Head $setup.FullName
+          if ($setupHead[0] -ne 0x4D -or $setupHead[1] -ne 0x5A) {
+            throw "WebView2 installer is not a Windows executable"
+          }
+
+          Get-ChildItem -LiteralPath $out | Format-Table Name, Length -AutoSize
+
+      - name: Upload run artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: release-out/*
+          if-no-files-found: error
+
+      - name: Attach files to the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $files = @(Get-ChildItem -LiteralPath release-out -File | ForEach-Object { $_.FullName })
+          if ($files.Count -ne 2) { throw "Expected zip and WebView2 installer, found $($files.Count) files" }
+          gh release view "$env:RELEASE_TAG" --json tagName | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "$env:RELEASE_TAG" @files --title "$env:RELEASE_TAG" --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }
+          } else {
+            gh release upload "$env:RELEASE_TAG" @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
+          }

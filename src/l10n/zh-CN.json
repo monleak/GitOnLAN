@@ -1,6 +1,7 @@
 {
   "app.already_open": "此文件夹已打开。",
   "app.title": "GitOnLAN",
+  "app.update": "新版本",
   "attach.col.action": "将要做的事",
   "attach.col.path": "路径",
   "attach.empty": "此盘还没有历史。",

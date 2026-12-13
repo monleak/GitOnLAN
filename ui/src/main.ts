@@ -44,6 +44,7 @@ const ui = {
   diffKey: "",
   layers: 0,
   maximized: false,
+  update: false,
 };
 
 let dirty = false;
@@ -475,6 +476,15 @@ function rail(snap: Snapshot) {
     node.append(nav("changes", glyph("file"), s()["tab.changes"]), nav("history", glyph("history"), s()["tab.history"]), nav("shares", glyph("drive"), s()["tab.shares"]));
   }
   node.append(el("div", "grow"));
+  if (snap.version) node.append(el("div", "rail-version", snap.version));
+  if (ui.update) {
+    const update = el("button", "rail-update", s()["app.update"]);
+    update.type = "button";
+    update.addEventListener("click", () => {
+      void api.openAppRelease().catch(() => undefined);
+    });
+    node.append(update);
+  }
   const lang = el("button", "langbtn", langMark(snap.language));
   lang.type = "button";
   lang.addEventListener("click", () => languagePop(lang));
@@ -3433,7 +3443,16 @@ function scheduleSave() {
   saveTimer = window.setTimeout(() => { void saveWindow(); }, 400);
 }
 
+function checkAppUpdate() {
+  void api.checkAppUpdate().then((update) => {
+    if (!update) return;
+    ui.update = true;
+    render();
+  }).catch(() => undefined);
+}
+
 async function boot() {
+  checkAppUpdate();
   await listen("gate", (event) => { void onGate(event.payload as { kind: string; id: number; share?: string; machine?: string; user?: string; started?: string; conflict?: string; files?: ConflictFile[] }); });
   await listen("committed", () => { if (commitRefresh) showCommitted(); });
   await listen<{ share: string }>("progress", (event) => {

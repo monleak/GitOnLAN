@@ -1,6 +1,7 @@
 {
   "app.already_open": "This folder is already open.",
   "app.title": "GitOnLAN",
+  "app.update": "Update",
   "attach.col.action": "Action",
   "attach.col.path": "Path",
   "attach.empty": "This drive has no history yet.",

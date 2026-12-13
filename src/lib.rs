@@ -73,6 +73,8 @@ fn run(exe: &Path) -> Result<(), AppError> {
         .manage(app)
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
+            commands::check_app_update,
+            commands::open_app_release,
             commands::set_language,
             commands::set_author,
             commands::remove_author,

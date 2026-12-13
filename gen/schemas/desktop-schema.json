@@ -159,6 +159,12 @@
           "markdownDescription": "Enables the cancel_work command without any pre-configured scope."
         },
         {
+          "description": "Enables the check_app_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-app-update",
+          "markdownDescription": "Enables the check_app_update command without any pre-configured scope."
+        },
+        {
           "description": "Enables the conflict_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-conflict-files",
@@ -235,6 +241,12 @@
           "type": "string",
           "const": "allow-merge-branch",
           "markdownDescription": "Enables the merge_branch command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_app_release command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-app-release",
+          "markdownDescription": "Enables the open_app_release command without any pre-configured scope."
         },
         {
           "description": "Enables the open_project command without any pre-configured scope.",
@@ -483,6 +495,12 @@
           "markdownDescription": "Denies the cancel_work command without any pre-configured scope."
         },
         {
+          "description": "Denies the check_app_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-app-update",
+          "markdownDescription": "Denies the check_app_update command without any pre-configured scope."
+        },
+        {
           "description": "Denies the conflict_files command without any pre-configured scope.",
           "type": "string",
           "const": "deny-conflict-files",
@@ -559,6 +577,12 @@
           "type": "string",
           "const": "deny-merge-branch",
           "markdownDescription": "Denies the merge_branch command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_app_release command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-app-release",
+          "markdownDescription": "Denies the open_app_release command without any pre-configured scope."
         },
         {
           "description": "Denies the open_project command without any pre-configured scope.",

@@ -34,6 +34,7 @@ export interface Snapshot {
   ignore: string[];
   ignorePresent: string[];
   pendingAttach: boolean;
+  version: string;
 }
 
 export interface Repo {
@@ -209,6 +210,8 @@ export interface Choice {
 }
 
 export const snapshot = () => invoke<Snapshot>("snapshot");
+export const checkAppUpdate = () => invoke<boolean>("check_app_update");
+export const openAppRelease = () => invoke<void>("open_app_release");
 export const setLanguage = (code: string) => invoke<Record<string, string>>("set_language", { code });
 export const setAuthor = (name: string) => invoke<void>("set_author", { name });
 export const removeAuthor = (name: string) => invoke<void>("remove_author", { name });

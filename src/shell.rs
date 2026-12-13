@@ -13,12 +13,30 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::{
     FOLDERID_NetworkFolder, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
     FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, KF_FLAG_DEFAULT,
-    SHGetKnownFolderItem, SIGDN_FILESYSPATH,
+    SHGetKnownFolderItem, SIGDN_FILESYSPATH, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW};
+use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW, SW_SHOWNORMAL};
 use windows::core::{GUID, PCWSTR};
 
 use crate::util;
+
+pub fn open_url(url: &str) {
+    if !url.starts_with("https://github.com/monleak/GitOnLAN/") {
+        return;
+    }
+    let op = util::wide("open");
+    let target = util::wide(url);
+    unsafe {
+        let _ = ShellExecuteW(
+            None,
+            PCWSTR(op.as_ptr()),
+            PCWSTR(target.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
 
 pub fn error_box(text: &str) {
     let body = util::wide(text);

@@ -7,6 +7,8 @@ fn main() {
         .windows_attributes(windows)
         .app_manifest(tauri_build::AppManifest::new().commands(&[
             "snapshot",
+            "check_app_update",
+            "open_app_release",
             "set_language",
             "set_author",
             "remove_author",
