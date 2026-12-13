@@ -99,6 +99,7 @@ pub enum ShareOutcome {
     Occupied,
     Unrelated,
     Locked(LockInfo),
+    Cancelled,
     Failed(String),
 }
 

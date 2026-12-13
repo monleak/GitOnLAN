@@ -85,6 +85,7 @@ fn open_saved(ctx: &Ctx) -> (bool, Prompt) {
         Ok(FolderKind::InsideRepo { root }) => (false, Prompt::Nested(root)),
         Ok(_) => {
             let _ = project::bind(ctx, &path);
+            // Lần ghép dở được nối lại ở commands::try_resume_attach sau khi Session sẵn sàng.
             (false, Prompt::None)
         }
         Err(_) => (false, Prompt::None),

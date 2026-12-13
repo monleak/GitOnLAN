@@ -82,6 +82,7 @@ pub fn apply(
     if oid != preview.oid {
         return Err(AppError::StalePreview);
     }
+    check_held_before_pull(ctx, preview)?;
     move_collisions(ctx, preview)?;
     let dirty = stash_overlaps(ctx, preview)?;
     if !dirty.is_empty() {
@@ -212,6 +213,24 @@ fn pop_stash(
     }
     git::clear_pull_stash(&ctx.git)?;
     Ok(true)
+}
+
+fn check_held_before_pull(ctx: &Ctx, preview: &PullPreview) -> Result<(), AppError> {
+    let Some(project) = ctx.project_path() else {
+        return Ok(());
+    };
+    let mut check = Vec::new();
+    for file in &preview.files {
+        // File mới trên ổ mà máy chưa có thì chưa có trên đĩa để kiểm.
+        if file.move_aside
+            || file.status == FileStatus::Modified
+            || file.status == FileStatus::Deleted
+            || file.dirty
+        {
+            check.push(file.path.clone());
+        }
+    }
+    util::require_writable_files(&project, &check)
 }
 
 fn move_collisions(ctx: &Ctx, preview: &PullPreview) -> Result<(), AppError> {

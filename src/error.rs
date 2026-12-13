@@ -30,6 +30,9 @@ pub enum AppError {
     StopOutside,
     StopCovered(String),
     StopTracked,
+    /// `{0}` là tên file, hoặc vài tên rồi số còn lại.
+    FileHeld(String),
+    Cancelled,
     Git { code: i32, detail: String },
     Message(String),
 }
@@ -64,6 +67,8 @@ impl fmt::Display for AppError {
             Self::StopOutside => write!(f, "stop-outside"),
             Self::StopCovered(rule) => write!(f, "stop-covered {rule}"),
             Self::StopTracked => write!(f, "stop-tracked"),
+            Self::FileHeld(label) => write!(f, "file-held {label}"),
+            Self::Cancelled => write!(f, "cancelled"),
             Self::Git { code, detail } => write!(f, "git {code}: {detail}"),
             Self::Message(s) => write!(f, "{s}"),
         }
@@ -107,6 +112,8 @@ impl AppError {
             Self::StopOutside => ("err.stop_outside", vec![]),
             Self::StopCovered(rule) => ("err.stop_covered", vec![rule.as_str()]),
             Self::StopTracked => ("err.stop_tracked", vec![]),
+            Self::FileHeld(label) => ("err.file_held", vec![label.as_str()]),
+            Self::Cancelled => ("err.cancelled", vec![]),
             Self::Git { .. } | Self::Message(_) => return None,
         })
     }

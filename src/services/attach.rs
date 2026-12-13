@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, StatusEntry, classify};
@@ -29,13 +31,53 @@ pub struct AttachSession {
     pub share: String,
     pub files: Vec<AttachFile>,
     pub backup: Option<String>,
+    /// Mở lại hộp sau khi app tắt giữa chừng.
+    pub resumed: bool,
     saved: Vec<SavedMeta>,
+    moved: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AttachMark {
+    share: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    backup_branch: Option<String>,
+    moved: String,
+    #[serde(default)]
+    had: Vec<String>,
 }
 
 pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
+    prepare_inner(ctx, share, None)
+}
+
+/// Mở lại lần ghép dở nếu `.gitonlan\attach.json` còn. Không còn việc dở thì `Ok(None)`.
+pub fn resume(ctx: &Ctx) -> Result<Option<AttachSession>, AppError> {
+    let Some(mark) = load_mark(ctx) else {
+        return Ok(None);
+    };
+    let share = mark.share.clone();
+    match prepare_inner(ctx, &share, Some(mark)) {
+        Ok(session) => Ok(Some(session)),
+        Err(AppError::EmptyShare) | Err(AppError::ShareUnreachable(_)) => {
+            // Chưa fetch được và chưa có ref: lần ghép chưa đổi gì.
+            clear_mark(ctx);
+            Ok(None)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn prepare_inner(
+    ctx: &Ctx,
+    share: &str,
+    resume: Option<AttachMark>,
+) -> Result<AttachSession, AppError> {
     let project = ctx
         .project_path()
         .ok_or(AppError::Message("project".into()))?;
+    let resumed = resume.is_some();
     let info = git::repo_info(&ctx.git);
     if info.has_commit {
         git::require_writable(&ctx.git)?;
@@ -47,46 +89,105 @@ pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
         }
     }
     project::ensure_repo(ctx)?;
-    let backup = if git::repo_info(&ctx.git).has_commit {
-        let name = format!("truoc-ghep-{}", util::stamp_now());
-        let output = ctx
-            .git
-            .run(GitCall::new(["branch", &name, git::LOCAL]).log(LogMode::Always))?;
-        if output.code != 0 {
-            return Err(classify("", &output));
+
+    let mark = match resume {
+        Some(mark) => mark,
+        None => {
+            let moved = util::stamp_now();
+            let backup_branch = if git::repo_info(&ctx.git).has_commit {
+                Some(format!("truoc-ghep-{moved}"))
+            } else {
+                None
+            };
+            let had = [".gitignore", ".gitattributes"]
+                .into_iter()
+                .filter(|name| project.join(name).exists())
+                .map(str::to_string)
+                .collect();
+            let mark = AttachMark {
+                share: share.to_string(),
+                backup_branch,
+                moved,
+                had,
+            };
+            save_mark(ctx, &mark)?;
+            mark
         }
-        Some(name)
-    } else {
-        None
     };
-    if let Err(err) = fetch_share(ctx, share) {
-        drop_backup(ctx, backup.as_deref());
-        return Err(err);
+
+    let backup = match &mark.backup_branch {
+        Some(name) if branch_exists(ctx, name) => Some(name.clone()),
+        Some(name) => {
+            let output = ctx
+                .git
+                .run(GitCall::new(["branch", name, git::LOCAL]).log(LogMode::Always))?;
+            if output.code != 0 {
+                if !resumed {
+                    clear_mark(ctx);
+                }
+                return Err(classify("", &output));
+            }
+            Some(name.clone())
+        }
+        None => None,
+    };
+
+    let reference = share_ref(&mark.share);
+    let have_ref = git::rev_parse(&ctx.git, &reference).is_ok();
+    if let Err(err) = fetch_share(ctx, &mark.share) {
+        if !have_ref {
+            if backup.is_some() && !resumed {
+                drop_backup(ctx, backup.as_deref());
+            }
+            if !resumed {
+                clear_mark(ctx);
+            }
+            return Err(err);
+        }
+        // Đã có ref từ lần trước: làm tiếp khi ổ tạm không tới.
     }
-    let reference = share_ref(share);
     if git::rev_parse(&ctx.git, &reference).is_err() {
-        drop_backup(ctx, backup.as_deref());
+        if !resumed {
+            drop_backup(ctx, backup.as_deref());
+            clear_mark(ctx);
+        }
         return Err(AppError::EmptyShare);
     }
     if backup.is_some() && git::merge_base(&ctx.git, git::LOCAL, &reference)?.is_some() {
-        drop_backup(ctx, backup.as_deref());
+        if !resumed {
+            drop_backup(ctx, backup.as_deref());
+            clear_mark(ctx);
+        }
         return Err(AppError::Message("related".into()));
     }
+
+    let meta_paths: Vec<String> = mark.had.clone();
+    util::require_writable_files(&project, &meta_paths)?;
+
     if let Err(err) = point_branch(ctx, &reference) {
-        cancel_git(ctx, backup.as_deref());
+        if !resumed {
+            cancel_git(ctx, backup.as_deref());
+            clear_mark(ctx);
+        }
         return Err(err);
     }
-    let saved = match install_meta(ctx, &project, &reference) {
+    let saved = match install_meta(ctx, &project, &reference, &mark) {
         Ok(saved) => saved,
         Err(err) => {
-            cancel_git(ctx, backup.as_deref());
+            if !resumed {
+                cancel_git(ctx, backup.as_deref());
+                clear_mark(ctx);
+            }
             return Err(err);
         }
     };
     let entries = match git::status_entries(&ctx.git) {
         Ok(entries) => entries,
         Err(err) => {
-            rollback(ctx, &project, &saved, backup.as_deref());
+            if !resumed {
+                rollback(ctx, &project, &saved, backup.as_deref());
+                clear_mark(ctx);
+            }
             return Err(err);
         }
     };
@@ -96,10 +197,12 @@ pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
         .filter(|file| file.path != ".gitignore" && file.path != ".gitattributes")
         .collect();
     Ok(AttachSession {
-        share: share.to_string(),
+        share: mark.share,
         files,
         backup,
+        resumed,
         saved,
+        moved: mark.moved,
     })
 }
 
@@ -107,13 +210,24 @@ pub fn apply(ctx: &Ctx, session: &AttachSession) -> Result<(), AppError> {
     let project = ctx
         .project_path()
         .ok_or(AppError::Message("project".into()))?;
+    let mut check = Vec::new();
+    for file in &session.files {
+        match (file.group, file.take_share) {
+            (AttachGroup::OnlyLocal, true) | (AttachGroup::Both, true) => {
+                check.push(file.path.clone());
+            }
+            (AttachGroup::OnlyShare, true) => {}
+            _ => {}
+        }
+    }
+    util::require_writable_files(&project, &check)?;
     let reference = share_ref(&session.share);
     for file in &session.files {
         match (file.group, file.take_share) {
             (AttachGroup::OnlyLocal, true) => {
                 let src = project_join(&project, &file.path);
                 if src.exists() {
-                    let dest = util::aside_path(&ctx.paths, &file.path);
+                    let dest = util::aside_slot(&ctx.paths, &session.moved, &file.path);
                     util::move_tree_file(&src, &dest)?;
                 }
             }
@@ -130,6 +244,7 @@ pub fn apply(ctx: &Ctx, session: &AttachSession) -> Result<(), AppError> {
             _ => {}
         }
     }
+    clear_mark(ctx);
     Ok(())
 }
 
@@ -137,6 +252,7 @@ pub fn cancel(ctx: &Ctx, session: &AttachSession) {
     if let Some(project) = ctx.project_path() {
         rollback(ctx, &project, &session.saved, session.backup.as_deref());
     }
+    clear_mark(ctx);
 }
 
 fn classify_entry(entry: StatusEntry) -> Option<AttachFile> {
@@ -186,15 +302,27 @@ fn point_branch(ctx: &Ctx, reference: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-fn install_meta(ctx: &Ctx, project: &Path, reference: &str) -> Result<Vec<SavedMeta>, AppError> {
+fn install_meta(
+    ctx: &Ctx,
+    project: &Path,
+    reference: &str,
+    mark: &AttachMark,
+) -> Result<Vec<SavedMeta>, AppError> {
     let mut saved = Vec::new();
     for name in [".gitignore", ".gitattributes"] {
         let path = project.join(name);
-        let had = path.exists();
-        let aside = if had {
-            let dest = util::aside_path(&ctx.paths, name);
-            util::move_tree_file(&path, &dest)?;
-            Some(dest)
+        let aside_dest = util::aside_slot(&ctx.paths, &mark.moved, name);
+        let already = aside_dest.is_file();
+        let had = mark.had.iter().any(|item| item == name);
+        let aside = if already {
+            Some(aside_dest)
+        } else if path.exists() && had {
+            util::move_tree_file(&path, &aside_dest)?;
+            Some(aside_dest)
+        } else if path.exists() && !had {
+            // Resume mà file đánh dấu thiếu: vẫn đưa bản đang có sang một bên.
+            util::move_tree_file(&path, &aside_dest)?;
+            Some(aside_dest)
         } else {
             None
         };
@@ -218,7 +346,7 @@ fn install_meta(ctx: &Ctx, project: &Path, reference: &str) -> Result<Vec<SavedM
         saved.push(SavedMeta {
             name: name.into(),
             aside,
-            created: !had,
+            created: !had && !already,
         });
     }
     Ok(saved)
@@ -263,5 +391,46 @@ fn drop_backup(ctx: &Ctx, backup: Option<&str>) {
         let _ = ctx
             .git
             .run(GitCall::new(["branch", "-D", branch]).log(LogMode::Always));
+    }
+}
+
+fn branch_exists(ctx: &Ctx, name: &str) -> bool {
+    ctx.git
+        .run(
+            GitCall::new(["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")])
+                .worktree(false)
+                .log(LogMode::Silent)
+                .ok_codes(&[0, 1]),
+        )
+        .map(|out| out.code == 0)
+        .unwrap_or(false)
+}
+
+fn mark_path(ctx: &Ctx) -> Option<PathBuf> {
+    ctx.project_path()
+        .map(|project| project.join(".gitonlan").join("attach.json"))
+}
+
+fn load_mark(ctx: &Ctx) -> Option<AttachMark> {
+    let path = mark_path(ctx)?;
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn save_mark(ctx: &Ctx, mark: &AttachMark) -> Result<(), AppError> {
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
+    let dir = project.join(".gitonlan");
+    std::fs::create_dir_all(&dir)?;
+    let dest = dir.join("attach.json");
+    let tmp = dir.join("attach.json.tmp");
+    let bytes = serde_json::to_vec_pretty(mark).map_err(|err| AppError::Message(err.to_string()))?;
+    util::atomic_write(&dest, &tmp, &bytes).map_err(|_| AppError::DataNotWritable)
+}
+
+fn clear_mark(ctx: &Ctx) {
+    if let Some(path) = mark_path(ctx) {
+        let _ = std::fs::remove_file(path);
     }
 }

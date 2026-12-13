@@ -1,10 +1,18 @@
 use std::ffi::OsString;
 use std::io::Read;
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
+};
+use windows::core::PCWSTR;
 
 use crate::error::AppError;
 use crate::log::Logger;
@@ -27,6 +35,8 @@ pub struct GitCall {
     pub log: LogMode,
     pub ok_codes: &'static [i32],
     pub stdin: Vec<u8>,
+    pub timeout: Option<Duration>,
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl GitCall {
@@ -41,6 +51,8 @@ impl GitCall {
             log: LogMode::Always,
             ok_codes: &[0],
             stdin: Vec::new(),
+            timeout: None,
+            cancel: None,
         }
     }
 
@@ -81,6 +93,16 @@ impl GitCall {
 
     pub fn stdin(mut self, bytes: Vec<u8>) -> Self {
         self.stdin = bytes;
+        self
+    }
+
+    pub fn timeout(mut self, limit: Duration) -> Self {
+        self.timeout = Some(limit);
+        self
+    }
+
+    pub fn cancel(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(flag);
         self
     }
 }
@@ -149,12 +171,6 @@ impl GitRunner {
 
     pub fn marker_exists(&self, name: &str) -> bool {
         self.git_dir().is_some_and(|dir| dir.join(name).exists())
-    }
-
-    pub fn remove_marker(&self, name: &str) {
-        if let Some(dir) = self.git_dir() {
-            let _ = std::fs::remove_file(dir.join(name));
-        }
     }
 
     /// Lệnh duy nhất không kèm `--git-dir` và `--work-tree`.
@@ -272,6 +288,11 @@ impl GitRunner {
         let mut child = cmd
             .spawn()
             .map_err(|err| AppError::Message(err.to_string()))?;
+        let job = make_job().ok();
+        if let Some(job) = &job {
+            let process = HANDLE(child.as_raw_handle());
+            let _ = unsafe { AssignProcessToJobObject(job.0, process) };
+        }
         let mut stdout_pipe = child.stdout.take();
         let mut stderr_pipe = child.stderr.take();
         let stdout_thread = std::thread::spawn(move || read_all(stdout_pipe.as_mut()));
@@ -282,9 +303,46 @@ impl GitRunner {
                 let _ = pipe.write_all(&call.stdin);
             }
         }
-        let status = child
-            .wait()
-            .map_err(|err| AppError::Message(err.to_string()))?;
+        let started = Instant::now();
+        let status = loop {
+            if call
+                .cancel
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst))
+            {
+                if let Some(job) = &job {
+                    let _ = unsafe { TerminateJobObject(job.0, 1) };
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err(AppError::Cancelled);
+            }
+            if call
+                .timeout
+                .is_some_and(|limit| started.elapsed() >= limit)
+            {
+                if let Some(job) = &job {
+                    let _ = unsafe { TerminateJobObject(job.0, 1) };
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err(AppError::Cancelled);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+                Err(err) => {
+                    let _ = stdout_thread.join();
+                    let _ = stderr_thread.join();
+                    return Err(AppError::Message(err.to_string()));
+                }
+            }
+        };
+        drop(job);
         let stdout = stdout_thread.join().unwrap_or_default();
         let stderr = stderr_thread.join().unwrap_or_default();
         let code = status.code().unwrap_or(-1);
@@ -358,6 +416,23 @@ impl GitRunner {
 }
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+struct Job(HANDLE);
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+fn make_job() -> Result<Job, AppError> {
+    let handle = unsafe {
+        CreateJobObjectW(None, PCWSTR::null()).map_err(|err| AppError::Message(err.to_string()))?
+    };
+    Ok(Job(handle))
+}
 
 fn index_lock(stderr: &str) -> bool {
     stderr.to_lowercase().contains("index.lock")

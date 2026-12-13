@@ -38,6 +38,7 @@ pub fn apply_choices(
     choices: &[(String, Side)],
     kind: ConflictKind,
 ) -> Result<(), AppError> {
+    git::require_writable(&ctx.git)?;
     let files = list_files(ctx)?;
     let mut expanded: Vec<(String, Side)> = Vec::new();
     for (path, side) in choices {
@@ -64,6 +65,7 @@ pub fn apply_choices(
 }
 
 pub fn finish(ctx: &Ctx, kind: ConflictKind, author: &str) -> Result<(), AppError> {
+    git::require_writable(&ctx.git)?;
     if !git::unmerged_paths(&ctx.git).is_empty() {
         return Err(AppError::Conflict);
     }
@@ -79,12 +81,7 @@ pub fn finish(ctx: &Ctx, kind: ConflictKind, author: &str) -> Result<(), AppErro
                 }
             }
         }
-        ConflictKind::Revert => {
-            ctx.git.remove_marker("REVERT_HEAD");
-            if let Some(dir) = ctx.git.git_dir() {
-                let _ = std::fs::remove_dir_all(dir.join("sequencer"));
-            }
-        }
+        ConflictKind::Revert => git::finish_revert(&ctx.git)?,
         ConflictKind::StashPop => {
             let reset = ctx
                 .git

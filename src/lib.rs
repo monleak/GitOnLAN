@@ -64,6 +64,7 @@ fn run(exe: &Path) -> Result<(), AppError> {
         log,
         machine,
         busy: std::sync::atomic::AtomicBool::new(false),
+        cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });
     services::settings::prune_recent(&ctx);
     let app = session::Session::open(ctx);
@@ -106,9 +107,11 @@ fn run(exe: &Path) -> Result<(), AppError> {
             commands::pull_diff,
             commands::apply_pull,
             commands::prepare_attach,
+            commands::resume_attach,
             commands::set_attach,
             commands::apply_attach,
             commands::cancel_attach,
+            commands::cancel_work,
             commands::seed_share,
             commands::update_older,
             commands::plan_overwrite,

@@ -32,6 +32,8 @@ export interface Snapshot {
   outcomes: Outcome[];
   split: number;
   ignore: string[];
+  ignorePresent: string[];
+  pendingAttach: boolean;
 }
 
 export interface Repo {
@@ -175,6 +177,7 @@ export interface AttachSession {
   share: string;
   host: string;
   backup: string;
+  resumed: boolean;
   files: AttachFile[];
 }
 
@@ -255,9 +258,11 @@ export const pullSources = () => invoke<PullSource[]>("pull_sources");
 export const pullDiff = (path: string) => invoke<DiffView>("pull_diff", { path });
 export const applyPull = () => invoke<PullResult>("apply_pull");
 export const prepareAttach = (share: string) => invoke<AttachSession>("prepare_attach", { share });
+export const resumeAttach = () => invoke<AttachSession | null>("resume_attach");
 export const setAttach = (paths: string[], take: boolean) => invoke<AttachSession>("set_attach", { paths, take });
 export const applyAttach = () => invoke<void>("apply_attach");
 export const cancelAttach = () => invoke<void>("cancel_attach");
+export const cancelWork = () => invoke<void>("cancel_work");
 export const seedShare = (share: string) => invoke<Outcome[]>("seed_share", { share });
 export const updateOlder = () => invoke<PushResult>("update_older");
 export const planOverwrite = (share: string) => invoke<OverwritePlan>("plan_overwrite", { share });

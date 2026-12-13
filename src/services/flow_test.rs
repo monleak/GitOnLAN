@@ -9,11 +9,13 @@ use crate::error::AppError;
 use crate::git::{self, GitRunner};
 use crate::log::Logger;
 use crate::model::{
-    AttachGroup, CommitKind, FileStatus, LockAction, Presence, Relation, ShareOutcome, Side,
+    AttachGroup, CommitKind, ConflictKind, FileStatus, LockAction, Presence, Relation,
+    ShareOutcome, Side,
 };
 use crate::paths::AppPaths;
 use crate::services::attach;
 use crate::services::commit;
+use crate::services::conflict;
 use crate::services::first_commit;
 use crate::services::history;
 use crate::services::project::{self, FolderKind, ProjectConfig};
@@ -54,6 +56,7 @@ fn temp_app(name: &str, git: &Path) -> (PathBuf, Arc<Ctx>) {
         log: Logger::new(paths.log_file.clone()),
         machine: "PC-01".into(),
         busy: AtomicBool::new(false),
+        cancel: std::sync::Arc::new(AtomicBool::new(false)),
         settings: Mutex::new(settings),
         project: Mutex::new(ProjectConfig::default()),
         paths,
@@ -1144,5 +1147,290 @@ fn project_picker_stays_inside_the_project_and_stops_many() {
             .join("DonHang.cs")
             .is_file()
     );
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+/// Bốn commit trên một file. c2 và c4 sửa cùng dòng đầu, c3 sửa dòng cuối:
+/// hoàn c3 thì sạch, hoàn c2 thì trùng. Trả về mã của c2 và c3.
+fn revert_project(name: &str, git: &Path) -> (PathBuf, Arc<Ctx>, PathBuf, String, String) {
+    let (root, ctx) = temp_app(name, git);
+    let project = root.join("project");
+    fs::create_dir_all(&project).unwrap();
+    project::bind(&ctx, &project).unwrap();
+    project::ensure_repo(&ctx).unwrap();
+    commit_file(&ctx, Path::new("f.txt"), "a\nb\nc\n");
+    commit_file(&ctx, Path::new("f.txt"), "A\nb\nc\n");
+    let c2 = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    commit_file(&ctx, Path::new("f.txt"), "A\nb\nC\n");
+    let c3 = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    commit_file(&ctx, Path::new("f.txt"), "AA\nb\nC\n");
+    (root, ctx, project, c2, c3)
+}
+
+fn ref_at(ctx: &Ctx, name: &str) -> Option<String> {
+    let output = ctx
+        .git
+        .run(
+            git::GitCall::new(["rev-parse", "--verify", "--quiet", name])
+                .worktree(false)
+                .ok_codes(&[0, 1]),
+        )
+        .unwrap();
+    (output.code == 0).then(|| output.stdout_trimmed())
+}
+
+fn reset_hard(ctx: &Ctx) {
+    let output = ctx
+        .git
+        .run(git::GitCall::new(["reset", "-q", "--hard"]))
+        .unwrap();
+    assert_eq!(output.code, 0, "{}", output.stderr_text());
+}
+
+#[test]
+fn foreign_revert_keeps_its_queue() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx, project, c2, c3) = revert_project("revert-foreign", &git);
+    let dot = project.join(".git");
+    let who = ["-c", "user.name=B", "-c", "user.email=b@b.c"];
+
+    let mut start = who.to_vec();
+    start.extend(["revert", "--no-edit", c2.as_str(), c3.as_str()]);
+    assert!(!raw(&ctx, &project, &start).status.success());
+    assert!(dot.join("REVERT_HEAD").is_file());
+    let todo = fs::read_to_string(dot.join("sequencer").join("todo")).unwrap();
+    assert_eq!(
+        todo.lines()
+            .filter(|line| line.starts_with("revert "))
+            .count(),
+        2,
+        "{todo}"
+    );
+
+    let info = git::repo_info(&ctx.git);
+    assert!(info.foreign);
+    assert!(info.conflict.is_none());
+    assert!(matches!(
+        history::start_revert(&ctx, &c3, &|_, _| None),
+        Err(AppError::ForeignWork)
+    ));
+    assert!(matches!(
+        conflict::apply_choices(
+            &ctx,
+            &[("f.txt".to_string(), Side::Mine)],
+            ConflictKind::Revert
+        ),
+        Err(AppError::ForeignWork)
+    ));
+    assert!(matches!(
+        conflict::finish(&ctx, ConflictKind::Revert, "Nguyễn Văn A"),
+        Err(AppError::ForeignWork)
+    ));
+    project::bind(&ctx, &project).unwrap();
+    assert!(dot.join("REVERT_HEAD").is_file());
+    assert_eq!(
+        fs::read_to_string(dot.join("sequencer").join("todo")).unwrap(),
+        todo
+    );
+    assert_eq!(git::unmerged_paths(&ctx.git), vec!["f.txt"]);
+
+    // Công cụ đã bắt đầu vẫn làm tiếp được cả hai commit.
+    fs::write(project.join("f.txt"), "a\nb\nC\n").unwrap();
+    assert!(raw(&ctx, &project, &["add", "f.txt"]).status.success());
+    let mut resume = who.to_vec();
+    resume.extend(["revert", "--continue"]);
+    let done = raw(&ctx, &project, &resume);
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    assert!(!dot.join("REVERT_HEAD").exists());
+    assert!(!dot.join("sequencer").exists());
+    assert_eq!(
+        fs::read_to_string(project.join("f.txt")).unwrap(),
+        "a\nb\nc\n"
+    );
+    let count = ctx
+        .git
+        .run(git::GitCall::new(["rev-list", "--count", "HEAD"]).worktree(false))
+        .unwrap()
+        .stdout_trimmed();
+    assert_eq!(count, "6");
+    assert!(!git::repo_info(&ctx.git).foreign);
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn first_commit_keeps_existing_ignore_lines() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("ignore-keep", &git);
+    let project = root.join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".gitignore"), "*.user\r\n# mine\r\n").unwrap();
+    fs::write(project.join(".gitattributes"), "*.png binary\r\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    first_commit::create_first(
+        &ctx,
+        &["bin/".into(), "*.user".into(), "obj/".into()],
+        &|_| {},
+        &|_, _| LockAction::Skip,
+    )
+    .unwrap();
+    let ignore = fs::read_to_string(project.join(".gitignore")).unwrap();
+    assert!(ignore.contains("*.user"), "{ignore}");
+    assert!(ignore.contains("# mine"), "{ignore}");
+    assert!(ignore.contains("bin/"), "{ignore}");
+    assert!(ignore.contains("obj/"), "{ignore}");
+    assert_eq!(
+        ignore.matches("*.user").count(),
+        1,
+        "không lặp dòng đã có: {ignore}"
+    );
+    let attr = fs::read_to_string(project.join(".gitattributes")).unwrap();
+    assert!(attr.contains("*.png binary"), "{attr}");
+    assert!(attr.contains("* text=auto eol=crlf"), "{attr}");
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn attach_mark_reopens_after_prepare() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("attach-mark", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(&project).unwrap();
+    init_bare(&ctx, &share);
+    let donor = root.join("donor");
+    fs::create_dir_all(&donor).unwrap();
+    assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
+    fs::write(donor.join(".gitignore"), "bin/\r\n").unwrap();
+    fs::write(donor.join("a.txt"), "a\n").unwrap();
+    assert!(raw(&ctx, &donor, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "a"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
+
+    fs::write(project.join("local.txt"), "local\n").unwrap();
+    fs::write(project.join(".gitignore"), "# local\r\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    let session = attach::prepare(&ctx, &share.to_string_lossy()).unwrap();
+    assert!(project.join(".gitonlan").join("attach.json").is_file());
+    assert!(!session.resumed);
+
+    // Mô phỏng tắt app: bỏ session trong bộ nhớ, mở lại từ dấu.
+    let again = attach::resume(&ctx).unwrap().expect("resume");
+    assert!(again.resumed);
+    assert_eq!(again.share, session.share);
+    assert!(again.files.iter().any(|file| file.path == "local.txt"));
+    attach::cancel(&ctx, &again);
+    assert!(!project.join(".gitonlan").join("attach.json").exists());
+    assert_eq!(
+        fs::read_to_string(project.join(".gitignore")).unwrap(),
+        "# local\r\n"
+    );
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn own_revert_is_marked_and_cleaned() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx, project, c2, c3) = revert_project("revert-own", &git);
+    let dot = project.join(".git");
+    let file = project.join("f.txt");
+
+    // Hoàn sạch: phần hoàn nằm lại là thay đổi chưa lưu, không còn dấu nào.
+    history::start_revert(&ctx, &c3, &|_, _| None).unwrap();
+    assert!(!dot.join("REVERT_HEAD").exists());
+    assert!(ref_at(&ctx, git::REVERT_REF).is_none());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "AA\nb\nc\n");
+    reset_hard(&ctx);
+
+    // Hoàn bị trùng, hộp thoại đóng giữa chừng.
+    let err = history::start_revert(&ctx, &c2, &|_, _| None).unwrap_err();
+    assert!(matches!(err, AppError::Conflict), "{err:?}");
+    assert!(dot.join("REVERT_HEAD").is_file());
+    assert_eq!(ref_at(&ctx, git::REVERT_REF).as_deref(), Some(c2.as_str()));
+    let info = git::repo_info(&ctx.git);
+    assert!(!info.foreign);
+    assert_eq!(info.conflict, Some(ConflictKind::Revert));
+    assert_eq!(info.conflict_count, 1);
+
+    // Lần hoàn mới không đè dấu của lần đang dở.
+    assert!(matches!(
+        history::start_revert(&ctx, &c3, &|_, _| None),
+        Err(AppError::Conflict)
+    ));
+    assert_eq!(ref_at(&ctx, git::REVERT_REF).as_deref(), Some(c2.as_str()));
+
+    // Mở lại thư mục vẫn nhận ra lần hoàn của app, rồi xử lý xong.
+    project::bind(&ctx, &project).unwrap();
+    assert_eq!(
+        git::repo_info(&ctx.git).conflict,
+        Some(ConflictKind::Revert)
+    );
+    conflict::apply_choices(
+        &ctx,
+        &[("f.txt".to_string(), Side::Mine)],
+        ConflictKind::Revert,
+    )
+    .unwrap();
+    conflict::finish(&ctx, ConflictKind::Revert, "Nguyễn Văn A").unwrap();
+    assert!(!dot.join("REVERT_HEAD").exists());
+    assert!(ref_at(&ctx, git::REVERT_REF).is_none());
+    assert!(git::repo_info(&ctx.git).conflict.is_none());
+    reset_hard(&ctx);
+
+    // Dấu còn mà REVERT_HEAD đã mất: mở thư mục thì bỏ dấu.
+    git::mark_revert(&ctx.git, &c3).unwrap();
+    project::bind(&ctx, &project).unwrap();
+    assert!(ref_at(&ctx, git::REVERT_REF).is_none());
+
+    // App tắt ngay sau lệnh hoàn: mở lại thì kết thúc, phần hoàn vẫn còn.
+    git::mark_revert(&ctx.git, &c3).unwrap();
+    let ran = ctx
+        .git
+        .run(git::GitCall::new(["revert", "--no-commit", c3.as_str()]))
+        .unwrap();
+    assert_eq!(ran.code, 0, "{}", ran.stderr_text());
+    assert!(dot.join("REVERT_HEAD").is_file());
+    project::bind(&ctx, &project).unwrap();
+    assert!(!dot.join("REVERT_HEAD").exists());
+    assert!(ref_at(&ctx, git::REVERT_REF).is_none());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "AA\nb\nc\n");
+    reset_hard(&ctx);
+
+    // Công cụ khác hoàn một commit mà chưa lưu: không có dấu, app chỉ đọc.
+    assert!(
+        raw(&ctx, &project, &["revert", "--no-commit", c3.as_str()])
+            .status
+            .success()
+    );
+    assert!(git::repo_info(&ctx.git).foreign);
+    project::bind(&ctx, &project).unwrap();
+    assert!(dot.join("REVERT_HEAD").is_file());
     let _ = crate::util::remove_dir_force(&root);
 }

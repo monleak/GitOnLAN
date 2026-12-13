@@ -24,6 +24,7 @@ const ui = {
   filter: "",
   split: 0.33,
   busy: false,
+  cancellable: false,
   foot: "",
   toasts: [] as ToastItem[],
   dismissed: new Set<string>(),
@@ -191,6 +192,7 @@ function outcomeText(item: Outcome | undefined) {
     occupied: "shares.push.occupied",
     unrelated: "shares.push.unrelated",
     locked: "shares.push.locked",
+    cancelled: "shares.push.cancelled",
     failed: "shares.push.failed",
   };
   return s()[keys[item.kind]] || s()["err.unknown"];
@@ -343,6 +345,15 @@ function footLine(snap: Snapshot) {
   return s()["foot.never"];
 }
 
+function footBar(snap: Snapshot) {
+  const node = el("footer", "foot");
+  node.append(el("span", "foot-text", footLine(snap)));
+  if (ui.busy && ui.cancellable) {
+    node.append(button("btn foot-cancel", s()["common.cancel"], () => { void api.cancelWork(); }, false, "x"));
+  }
+  return node;
+}
+
 function render() {
   if (ui.layers > 0) {
     dirty = true;
@@ -415,7 +426,7 @@ function workspace(snap: Snapshot) {
   if (notes.length) node.append(bannerStack(notes));
   const stage = el("div", "stage");
   stage.append(snap.repo.hasCommit ? mainView(snap) : welcome(snap));
-  node.append(stage, el("footer", "foot", footLine(snap)));
+  node.append(stage, footBar(snap));
   return node;
 }
 
@@ -1397,14 +1408,16 @@ async function guard(job: () => Promise<void>) {
   }
 }
 
-async function runBusy<T>(foot: string, job: () => Promise<T>) {
+async function runBusy<T>(foot: string, job: () => Promise<T>, cancellable = false) {
   ui.busy = true;
+  ui.cancellable = cancellable;
   ui.foot = foot;
   render();
   try {
     return await job();
   } finally {
     ui.busy = false;
+    ui.cancellable = false;
     ui.foot = "";
     render();
   }
@@ -1417,7 +1430,7 @@ async function doSend() {
   commitRefresh = true;
   let result;
   try {
-    result = await runBusy(s()["foot.committing"], () => api.sendCommit(form.kind, form.summary, form.part, form.changed, form.reason));
+    result = await runBusy(s()["foot.committing"], () => api.sendCommit(form.kind, form.summary, form.part, form.changed, form.reason), true);
     if (result.committed) showCommitted();
     else commitRefresh = false;
     await loadSnap();
@@ -1462,7 +1475,7 @@ async function doPush(urls: string[]) {
   for (const url of targets) ui.pushing.add(url);
   const names = targets.map((url) => hostOf(url)).join(", ");
   try {
-    const result = await runBusy(fmt(s()["foot.pushing"], [names || "…"]), () => api.pushShares(urls));
+    const result = await runBusy(fmt(s()["foot.pushing"], [names || "…"]), () => api.pushShares(urls), true);
     await loadSnap();
     ui.pushing.clear();
     showPush(result, dirty);
@@ -1529,7 +1542,7 @@ function pickPullSource(sources: PullSource[]) {
 
 async function doPull(share: string) {
   const foot = share ? fmt(s()["foot.pulling"], [hostOf(share)]) : s()["shares.checking"];
-  const preview = await runBusy(foot, () => api.previewPull(share));
+  const preview = await runBusy(foot, () => api.previewPull(share), true);
   await pullDialog(preview);
 }
 
@@ -1579,18 +1592,11 @@ function showPush(result: { needPull: boolean; outcomes: Outcome[] }, dirty: boo
 
 async function refreshProbe() {
   if (ui.busy || !ui.snap?.repo.hasCommit) return;
-  ui.foot = s()["shares.checking"];
-  const foot = document.querySelector(".foot");
-  if (foot) foot.textContent = ui.foot;
-  try {
+  await runBusy(s()["shares.checking"], async () => {
     const serial = ++snapSerial;
     const next = await api.probe();
     await take(next, serial);
-  } finally {
-    if (!ui.busy) ui.foot = "";
-    const foot = document.querySelector(".foot");
-    if (foot && ui.snap) foot.textContent = footLine(ui.snap);
-  }
+  }, true);
 }
 
 async function pickShare() {
@@ -1631,7 +1637,7 @@ async function runSlot(run: string, row: ShareRow | undefined) {
 async function seed(row: ShareRow) {
   const yes = await ask(fmt(s()["shares.create.ask"], [row.url]), s()["shares.create_here"], s()["common.cancel"], false, false, "plus");
   if (!yes) return;
-  const outcomes = await runBusy(fmt(s()["foot.pushing"], [row.host]), () => api.seedShare(row.url));
+  const outcomes = await runBusy(fmt(s()["foot.pushing"], [row.host]), () => api.seedShare(row.url), true);
   await loadSnap();
   showPush({ needPull: false, outcomes }, false);
   render();
@@ -1642,7 +1648,7 @@ async function updateOlder() {
   const names = current().rows.filter((row) => row.olderThan).map((row) => row.host);
   const yes = await ask(fmt(s()["shares.update.ask"], [names.join("\n")]), s()["shares.update_old"], s()["common.cancel"], false, false, "up");
   if (!yes) return;
-  const result = await runBusy(s()["foot.updating"], () => api.updateOlder());
+  const result = await runBusy(s()["foot.updating"], () => api.updateOlder(), true);
   await loadSnap();
   showPush(result, false);
   render();
@@ -1650,7 +1656,7 @@ async function updateOlder() {
 
 async function overwrite(row: ShareRow | undefined) {
   if (!row) return;
-  let plan = await runBusy(s()["shares.overwrite"], () => api.planOverwrite(row.url));
+  let plan = await runBusy(s()["shares.overwrite"], () => api.planOverwrite(row.url), true);
   for (;;) {
     const choice = await modal(true, (dialog, close) => {
       dialog.append(title(fmt(s()["overwrite.title"], [plan.host])));
@@ -1667,7 +1673,7 @@ async function overwrite(row: ShareRow | undefined) {
     const again = await ask(fmt(s()["overwrite.confirm"], [plan.host]), s()["overwrite.do"], s()["common.cancel"], false, false, "alert");
     if (!again) return;
     try {
-      await runBusy(s()["shares.overwrite"], () => api.runOverwrite());
+      await runBusy(s()["shares.overwrite"], () => api.runOverwrite(), true);
       await refreshProbe();
       return;
     } catch (err) {
@@ -1684,7 +1690,7 @@ async function viewLock(row: ShareRow) {
 }
 
 async function startAttach(share: string) {
-  const session = await runBusy(s()["foot.attaching"], () => api.prepareAttach(share));
+  const session = await runBusy(s()["foot.attaching"], () => api.prepareAttach(share), true);
   const applied = await attachDialog(session);
   if (!applied) {
     await api.cancelAttach();
@@ -1712,7 +1718,7 @@ async function createFirst() {
   }
   const patterns = await ignoreDialog();
   if (!patterns) return;
-  const outcomes = await runBusy(s()["foot.creating"], () => api.createFirst(patterns));
+  const outcomes = await runBusy(s()["foot.creating"], () => api.createFirst(patterns), true);
   ui.tab = "shares";
   await loadSnap();
   showPush({ needPull: outcomes.some((item) => item.kind === "newer"), outcomes }, false);
@@ -2108,6 +2114,7 @@ async function openPath(path: string) {
   ui.tab = "changes";
   await loadSnap();
   await maybeRename();
+  await maybeResumeAttach();
   if (ui.snap?.repo.hasCommit) void refreshProbe();
 }
 
@@ -2637,18 +2644,26 @@ function ask(text: string, ok: string, cancel: string, defOk: boolean, primary: 
 }
 
 function ignoreDialog() {
-  const selected = new Set(current().ignore);
+  const snap = current();
+  const present = new Set(snap.ignorePresent || []);
+  const selected = new Set(snap.ignore.filter((pattern) => !present.has(pattern)));
   return modal(false, (dialog, close) => {
     dialog.append(title(s()["ignore.title"]));
     const body = el("div", "body");
+    if (present.size > 0) body.append(el("p", "", s()["ignore.kept"]));
     body.append(el("p", "", s()["ignore.hint"]));
-    for (const pattern of current().ignore) {
+    for (const pattern of snap.ignore) {
       const label = el("label", "check");
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.checked = true;
-      box.addEventListener("change", () => { if (box.checked) selected.add(pattern); else selected.delete(pattern); });
+      const already = present.has(pattern);
+      box.checked = !already;
+      box.disabled = already;
+      if (!already) {
+        box.addEventListener("change", () => { if (box.checked) selected.add(pattern); else selected.delete(pattern); });
+      }
       label.append(box, el("code", "", pattern));
+      if (already) label.append(el("span", "tag", s()["ignore.present"]));
       body.append(label);
       if (pattern === "packages/") body.append(el("p", "note", s()["ignore.packages"]));
     }
@@ -2666,6 +2681,7 @@ async function attachDialog(session: AttachSession) {
       dialog.replaceChildren();
       dialog.append(title(s()["attach.title"]));
       const body = el("div", "body");
+      if (currentSession.resumed) body.append(el("p", "", s()["attach.resume"]));
       if (currentSession.backup) body.append(el("p", "", fmt(s()["attach.backup"], [currentSession.backup])));
       body.append(el("p", "note", `${s()["attach.which"]}: ${currentSession.share}`), el("p", "", s()["attach.note"]));
       for (const group of ["local", "share", "both"] as const) {
@@ -3028,8 +3044,8 @@ async function boot() {
   await listen<{ share: string }>("progress", (event) => {
     if (!ui.snap) return;
     ui.foot = fmt(s()["foot.pushing"], [hostOf(event.payload.share)]);
-    const foot = document.querySelector(".foot");
-    if (foot) foot.textContent = ui.foot;
+    const text = document.querySelector(".foot-text");
+    if (text) text.textContent = ui.foot;
   });
   const win = getCurrentWindow();
   await listen<{ token: number; pick: string; text: string; dropped?: string[] }>("menu-result", (event) => {
@@ -3075,10 +3091,24 @@ async function boot() {
   try {
     await loadSnap();
     await maybePrompt();
+    await maybeResumeAttach();
     if (ui.snap?.repo.hasCommit) void refreshProbe().catch(() => undefined);
   } catch (err) {
     appNode().textContent = explain(err).text;
   }
+}
+
+async function maybeResumeAttach() {
+  const session = await api.resumeAttach();
+  if (!session) return;
+  const applied = await attachDialog(session);
+  if (!applied) {
+    await api.cancelAttach();
+    await loadSnap();
+    return;
+  }
+  await runBusy(s()["foot.attaching"], () => api.applyAttach());
+  await loadSnap();
 }
 
 if (getCurrentWindow().label === "menu") void menuHost();

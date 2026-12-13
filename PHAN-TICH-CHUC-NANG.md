@@ -99,6 +99,8 @@ Chọn thư mục chương trình đúng nhất. Trước commit đầu, app hi�
 
 App tạo `.git` và `.gitonlan` trong thư mục chương trình. App cũng ghi `.gitignore` theo các mục còn được chọn, và ghi `.gitattributes` để file chữ xuống dòng theo kiểu Windows. Hai file này thuộc nội dung công việc và đi lên ổ chung cùng commit đầu. Nhờ `.gitattributes`, các máy không thấy cả file đổi chỉ vì cách xuống dòng.
 
+Thư mục đã có sẵn `.gitignore` hoặc `.gitattributes`, thường do Visual Studio tạo, thì app giữ file đó. App chỉ thêm vào cuối file các dòng còn thiếu: các mục gợi ý còn được chọn mà `.gitignore` chưa có, và dòng xuống dòng kiểu Windows mà `.gitattributes` chưa có. App không xoá và không sửa dòng nào đang có.
+
 Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn. App tạo repo bare trên từng ổ chung nhìn thấy được, rồi đẩy lên. Ổ không kết nối được thì bỏ qua và ghi rõ tên ổ.
 
 **2. Ghép máy khác**
@@ -114,6 +116,8 @@ Người dùng chọn theo từng file hoặc theo cả nhóm: **Giữ bản má
 File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyển file đó vào `data\bo-qua`. File không bị xoá hẳn, và thư mục chương trình không thêm thư mục phụ.
 
 `.gitignore` và `.gitattributes` luôn lấy theo ổ chung, không nằm trong ba nhóm. Máy này đã có sẵn hai file đó thì bản cũ chuyển vào `data\bo-qua`. Nhờ vậy `bin/`, `obj/` và các mục đã bỏ qua không hiện trong ba nhóm.
+
+App bị tắt giữa lúc ghép, khi người dùng chưa chọn xong file, thì lần mở sau app mở lại màn ghép với đúng ổ đó. Người dùng chọn tiếp, hoặc huỷ để thư mục về như trước lúc ghép.
 
 **3. Làm việc hằng ngày**
 
@@ -144,6 +148,7 @@ Các trường hợp còn lại:
 - `.gitignore` và `.gitattributes` đang có thì dùng đúng như vậy. Danh sách gợi ý file bỏ qua chỉ hiện ở bước tạo bản gốc.
 - Remote đã khai trong `.git`, như GitHub, app không dùng và không sửa.
 - Thư mục đang dở một việc app không làm, như rebase hay cherry-pick: app chỉ cho xem, và báo hãy hoàn tất bằng công cụ đã bắt đầu việc đó.
+- Thư mục đang dở một lần hoàn commit do công cụ khác bắt đầu: cũng chỉ cho xem. App chỉ làm tiếp lần hoàn do chính app bắt đầu. App không xoá gì của lần hoàn kia, nên công cụ đó vẫn làm tiếp được.
 
 ## Chức năng
 
@@ -188,6 +193,8 @@ Với từng file, người dùng làm được hai việc:
 - **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
 - **Bỏ thay đổi.** Đưa file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
 
+Trước khi đổi file trong thư mục chương trình, app kiểm các file sắp đổi. Việc này áp cho bỏ thay đổi, lấy bản về, và ghép. File nào đang bị chương trình khác giữ, như Visual Studio hoặc chính chương trình đang chạy thử, thì app dừng khi chưa đổi gì và nêu tên file. Người dùng đóng chương trình đó rồi làm lại.
+
 ### Đẩy lên nhiều ổ
 
 Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nhiều ổ rồi bấm đẩy hàng loạt thì chỉ đẩy các ổ đang chọn. Không chọn ổ nào thì nút trên thanh đẩy mọi đường dẫn đã khai. Lưu trên máy không bấm nút này. Kết quả, và câu lỗi nếu có, hiện trên thẻ của ổ đó. Từng ổ một kết quả:
@@ -198,8 +205,11 @@ Nút đẩy nằm ở tab Ổ chung. Mỗi ổ có nút đẩy riêng. Chọn nh
 - Đang bị máy khác khoá
 - Ổ trống, chưa tạo lịch sử
 - Không chung gốc với máy này
+- Đã huỷ
 
-Hai kết quả cuối là app không ghi gì lên ổ đó. Cách xử lý nằm ở mục [Kiểm tra các ổ](#kiểm-tra-các-ổ).
+Ổ trống và ổ không chung gốc là app không ghi gì lên ổ đó. Cách xử lý nằm ở mục [Kiểm tra các ổ](#kiểm-tra-các-ổ).
+
+Đẩy không giới hạn giờ, vì mạng chậm vẫn có thể xong. Trong lúc đẩy có nút **Huỷ**. Huỷ thì app dừng lệnh đang chạy, mở khoá của ổ đó, và không đẩy các ổ chưa tới lượt. Lần lưu vẫn nằm trên máy. Lần đọc ổ kế tiếp cho biết ổ đó đã nhận bản hay chưa.
 
 Một ổ lỗi không chặn các ổ còn lại. Trước khi ghi, app lấy khoá của ổ đó. Xem mục [Khoá khi ghi lên ổ chung](#khoá-khi-ghi-lên-ổ-chung).
 
@@ -218,7 +228,7 @@ Chỉ một máy giữ khoá của một ổ tại một thời điểm. Các �
 - **Chờ rồi đẩy:** đợi khoá mở, rồi ghi tiếp ổ này
 - **Bỏ qua ổ này:** không ghi ổ này
 
-Khoá mở khi việc ghi trên ổ đó kết thúc, dù thành công hay lỗi.
+Khoá mở khi việc ghi trên ổ đó kết thúc, dù thành công, lỗi, hay bị huỷ.
 
 Máy đang giữ khoá cứ vài giây báo tín hiệu một lần. Máy đó tắt giữa chừng thì khoá vẫn còn, nhưng tín hiệu ngừng.
 
@@ -236,11 +246,15 @@ Cửa sổ chính luôn hiện hai con số:
 
 Ổ trống và ổ không chung gốc với máy này không tính vào hai con số.
 
+Một ổ không trả lời trong 30 giây thì lượt đọc tự động bỏ ổ đó và giữ con số cũ, để một ổ đứng mạng không chặn các việc khác của app.
+
 Nhờ vậy người dùng biết có bản mới trước khi bắt tay vào sửa, không phải đợi tới lúc gửi.
 
 ### Lấy bản về
 
 Bấm lấy code thì app chưa sửa thư mục chương trình. App đọc mọi ổ tới được. Có nhiều ổ đang giữ bản máy này chưa có thì hỏi lấy từ ổ nào. Ổ mới nhất được đánh dấu đề xuất. Các ổ lệch nhau thì không có một ổ đề xuất, người dùng chọn từng ổ. Chỉ một ổ thì lấy thẳng ổ đó. Màn xem trước hiện ra trước, và ghi rõ tên ổ.
+
+Việc đọc ổ do người dùng bấm không giới hạn giờ và có nút **Huỷ**. Huỷ lúc đang đọc thì thư mục chương trình chưa đổi gì. Lúc app đang ghi vào thư mục, sau khi người dùng đã đồng ý, thì không có nút huỷ.
 
 Màn xem trước có:
 
@@ -309,7 +323,7 @@ Một form WinForms gồm `X.cs`, `X.Designer.cs`, và `X.resx`. Các file đang
 
 ## File không đưa vào lịch sử
 
-Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, bỏ chọn được trước commit đầu. Các mục còn chọn được ghi thành `.gitignore` trong thư mục chương trình.
+Gợi ý cho C# WinForms .NET Framework 4.5.2. Mặc định được chọn, bỏ chọn được trước commit đầu. Các mục còn chọn được ghi thành `.gitignore` trong thư mục chương trình. Thư mục đã có `.gitignore` thì app chỉ thêm các mục file đó chưa có.
 
 - `bin/`, `obj/`, `Exe/`
 - `.vs/`

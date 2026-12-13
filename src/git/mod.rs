@@ -6,6 +6,8 @@ use crate::error::AppError;
 use crate::model::{ConflictKind, FileStatus, RepoInfo};
 
 pub const PULL_STASH_REF: &str = "refs/gitonlan/pull-stash";
+/// Commit mà app đang hoàn. `REVERT_HEAD` không khớp ref này là việc của công cụ khác.
+pub const REVERT_REF: &str = "refs/gitonlan/revert";
 /// Commit trên máy đem so với ổ chung và đẩy lên `refs/heads/main` của ổ.
 pub const LOCAL: &str = "HEAD";
 
@@ -77,14 +79,18 @@ pub fn repo_info(git: &GitRunner) -> RepoInfo {
     };
     let main_exists = ref_ok(git, "refs/heads/main");
     let pull_stash = ref_ok(git, PULL_STASH_REF);
+    // Không đọc được thì coi là việc của công cụ khác: chỉ đọc, không đụng gì.
+    let revert = revert_state(git).unwrap_or(Revert::Foreign);
     let foreign = [
         "rebase-merge",
         "rebase-apply",
         "CHERRY_PICK_HEAD",
         "BISECT_LOG",
+        "sequencer",
     ]
     .iter()
-    .any(|name| git.marker_exists(name));
+    .any(|name| git.marker_exists(name))
+        || revert == Revert::Foreign;
     let unmerged = if has_commit {
         unmerged_paths(git)
     } else {
@@ -92,7 +98,7 @@ pub fn repo_info(git: &GitRunner) -> RepoInfo {
     };
     let conflict = if git.marker_exists("MERGE_HEAD") {
         Some(ConflictKind::Merge)
-    } else if git.marker_exists("REVERT_HEAD") {
+    } else if revert == Revert::Own {
         Some(ConflictKind::Revert)
     } else if pull_stash && !unmerged.is_empty() {
         Some(ConflictKind::StashPop)
@@ -131,14 +137,107 @@ pub fn require_writable(git: &GitRunner) -> Result<(), AppError> {
 }
 
 pub fn unmerged_paths(git: &GitRunner) -> Vec<String> {
-    let Ok(output) = git.run(
+    try_unmerged(git).unwrap_or_default()
+}
+
+fn try_unmerged(git: &GitRunner) -> Result<Vec<String>, AppError> {
+    let output = git.run(
         GitCall::new(["diff", "--name-only", "--diff-filter=U", "-z"])
             .log(LogMode::Silent)
             .ok_codes(&[0, 1]),
-    ) else {
-        return Vec::new();
-    };
-    split_z(&output.stdout)
+    )?;
+    if output.code > 1 {
+        return Err(classify("", &output));
+    }
+    Ok(split_z(&output.stdout))
+}
+
+fn resolve(git: &GitRunner, rev: &str) -> Result<Option<String>, AppError> {
+    let output = git.run(
+        GitCall::new(["rev-parse", "--verify", "--quiet", rev])
+            .worktree(false)
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 1]),
+    )?;
+    match output.code {
+        0 => Ok(Some(output.stdout_trimmed())),
+        1 => Ok(None),
+        _ => Err(classify("", &output)),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Revert {
+    None,
+    Own,
+    Foreign,
+}
+
+/// Lần hoàn một commit của app không tạo `sequencer`. Có thư mục đó là công cụ khác
+/// đang hoàn nhiều commit.
+fn revert_state(git: &GitRunner) -> Result<Revert, AppError> {
+    if !git.marker_exists("REVERT_HEAD") {
+        return Ok(Revert::None);
+    }
+    if git.marker_exists("sequencer") {
+        return Ok(Revert::Foreign);
+    }
+    let head = resolve(git, "REVERT_HEAD")?;
+    let mark = resolve(git, REVERT_REF)?;
+    if head.is_some() && head == mark {
+        Ok(Revert::Own)
+    } else {
+        Ok(Revert::Foreign)
+    }
+}
+
+/// Ghi trước khi chạy `git revert`, để lần hoàn bị ngắt giữa chừng vẫn nhận ra là của app.
+pub fn mark_revert(git: &GitRunner, oid: &str) -> Result<(), AppError> {
+    let output = git.run(
+        GitCall::new(["update-ref", REVERT_REF, oid])
+            .worktree(false)
+            .log(LogMode::OnError),
+    )?;
+    if output.code != 0 {
+        Err(classify("", &output))
+    } else {
+        Ok(())
+    }
+}
+
+/// Bỏ `REVERT_HEAD` nếu đó là lần hoàn của app, rồi bỏ dấu. Phần đã hoàn nằm lại trong
+/// index. Không đụng `REVERT_HEAD` và `sequencer` của công cụ khác.
+pub fn finish_revert(git: &GitRunner) -> Result<(), AppError> {
+    if revert_state(git)? == Revert::Own {
+        delete_ref(git, "REVERT_HEAD")?;
+    }
+    delete_ref(git, REVERT_REF)
+}
+
+/// Chạy lúc mở thư mục. Dấu không còn khớp `REVERT_HEAD` thì bỏ dấu. Lần hoàn của app
+/// đã hết file trùng thì kết thúc luôn.
+pub fn settle_revert(git: &GitRunner) -> Result<(), AppError> {
+    if resolve(git, REVERT_REF)?.is_none() {
+        return Ok(());
+    }
+    if revert_state(git)? == Revert::Own && !try_unmerged(git)?.is_empty() {
+        return Ok(());
+    }
+    finish_revert(git)
+}
+
+fn delete_ref(git: &GitRunner, name: &str) -> Result<(), AppError> {
+    let output = git.run(
+        GitCall::new(["update-ref", "-d", name])
+            .worktree(false)
+            .log(LogMode::OnError)
+            .ok_codes(&[0, 1]),
+    )?;
+    if output.code > 1 {
+        Err(classify("", &output))
+    } else {
+        Ok(())
+    }
 }
 
 pub fn branch_name(git: &GitRunner) -> String {
@@ -211,17 +310,7 @@ pub fn pull_stash_index(git: &GitRunner) -> Result<Option<usize>, AppError> {
 }
 
 pub fn clear_pull_stash(git: &GitRunner) -> Result<(), AppError> {
-    let output = git.run(
-        GitCall::new(["update-ref", "-d", PULL_STASH_REF])
-            .worktree(false)
-            .log(LogMode::OnError)
-            .ok_codes(&[0, 1]),
-    )?;
-    if output.code > 1 {
-        Err(classify("", &output))
-    } else {
-        Ok(())
-    }
+    delete_ref(git, PULL_STASH_REF)
 }
 
 pub fn is_ancestor(git: &GitRunner, ancestor: &str, descendant: &str) -> Result<bool, AppError> {

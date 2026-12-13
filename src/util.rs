@@ -385,13 +385,7 @@ pub fn copy_file_to(src: &Path, dest: &Path) -> io::Result<()> {
 }
 
 pub fn aside_path(paths: &AppPaths, rel: &str) -> PathBuf {
-    let mut dest = paths.aside.join(stamp_now());
-    for part in rel_slash(rel).split('/') {
-        if part.is_empty() || part == "." || part == ".." {
-            continue;
-        }
-        dest.push(part);
-    }
+    let mut dest = aside_slot(paths, &stamp_now(), rel);
     if dest.exists() {
         let file_name = dest
             .file_name()
@@ -400,6 +394,88 @@ pub fn aside_path(paths: &AppPaths, rel: &str) -> PathBuf {
         dest.set_file_name(format!("{file_name}-{}", stamp_now()));
     }
     dest
+}
+
+/// Đúng một chỗ trong `data\bo-qua\<stamp>\…` — dùng khi đã nhớ stamp (lần ghép dở).
+pub fn aside_slot(paths: &AppPaths, stamp: &str, rel: &str) -> PathBuf {
+    let mut dest = paths.aside.join(stamp);
+    for part in rel_slash(rel).split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            continue;
+        }
+        dest.push(part);
+    }
+    dest
+}
+
+/// Mở thử để ghi hoặc xoá. Lỗi chia sẻ thì coi là đang bị chương trình khác giữ.
+pub fn file_is_held(path: &Path) -> bool {
+    use windows::Win32::Foundation::{
+        CloseHandle, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION, GENERIC_WRITE,
+    };
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, DELETE, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    if !path.exists() {
+        return false;
+    }
+    let wide = wide_path(path);
+    let handle = unsafe {
+        CreateFileW(
+            PCWSTR(wide.as_ptr()),
+            GENERIC_WRITE.0 | DELETE.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+    };
+    match handle {
+        Ok(handle) => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            false
+        }
+        Err(err) => {
+            let raw = err.code().0 as u32;
+            let code = if raw & 0xFFFF_0000 == 0x8007_0000 {
+                raw & 0xFFFF
+            } else {
+                raw
+            };
+            code == ERROR_SHARING_VIOLATION.0 || code == ERROR_LOCK_VIOLATION.0
+        }
+    }
+}
+
+/// Các đường dẫn tương đối sắp đổi mà đang bị giữ. Trống thì được ghi.
+pub fn require_writable_files(project: &Path, rels: &[String]) -> Result<(), AppError> {
+    let mut held = Vec::new();
+    for rel in rels {
+        let full = project_join(project, rel);
+        if file_is_held(&full) {
+            held.push(rel_slash(rel));
+        }
+    }
+    if held.is_empty() {
+        return Ok(());
+    }
+    Err(AppError::FileHeld(held_label(&held)))
+}
+
+fn held_label(paths: &[String]) -> String {
+    const SHOW: usize = 3;
+    if paths.len() <= SHOW {
+        return paths.join(", ");
+    }
+    format!(
+        "{}, +{}",
+        paths[..SHOW].join(", "),
+        paths.len() - SHOW
+    )
 }
 
 pub fn decode_source(bytes: &[u8]) -> String {

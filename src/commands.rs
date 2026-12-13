@@ -110,6 +110,8 @@ pub struct Snapshot {
     outcomes: Vec<OutcomeView>,
     split: f64,
     ignore: Vec<String>,
+    ignore_present: Vec<String>,
+    pending_attach: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -280,6 +282,7 @@ pub struct AttachView {
     share: String,
     host: String,
     backup: String,
+    resumed: bool,
     files: Vec<AttachFileView>,
 }
 
@@ -329,8 +332,14 @@ impl Drop for Busy<'_> {
 }
 
 fn mark_busy(ctx: &Ctx) -> Busy<'_> {
+    ctx.cancel.store(false, Ordering::SeqCst);
     ctx.busy.store(true, Ordering::SeqCst);
     Busy(ctx)
+}
+
+#[tauri::command]
+pub fn cancel_work(session: State<'_, Session>) {
+    session.ctx.cancel.store(true, Ordering::SeqCst);
 }
 
 async fn block<T: Send + 'static>(
@@ -368,6 +377,24 @@ fn emit_progress(app: &AppHandle, share: &str) {
             share: share.to_string(),
         },
     );
+}
+
+#[tauri::command]
+pub async fn resume_attach(session: State<'_, Session>) -> Result<Option<AttachView>, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        if let Some(current) = guard(&session.slots.attach).clone() {
+            if current.resumed {
+                return Ok(Some(attach_view(&current)));
+            }
+        }
+        try_resume_attach(&session);
+        Ok(guard(&session.slots.attach)
+            .clone()
+            .filter(|item| item.resumed)
+            .map(|item| attach_view(&item)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1104,6 +1131,7 @@ fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> 
             project::bind(&session.ctx, &path)?;
             session.slots.missing.store(false, Ordering::SeqCst);
             *guard(&session.slots.prompt) = Prompt::None;
+            try_resume_attach(session);
             let kind = if matches!(other, project::FolderKind::HasCommit) {
                 "ready"
             } else {
@@ -1114,6 +1142,17 @@ fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> 
                 root: String::new(),
             })
         }
+    }
+}
+
+fn try_resume_attach(session: &Session) {
+    if guard(&session.slots.attach).is_some() {
+        return;
+    }
+    match attach::resume(&session.ctx) {
+        Ok(Some(ready)) => *guard(&session.slots.attach) = Some(ready),
+        Ok(None) => {}
+        Err(err) => session.ctx.log.line(&format!("attach-resume: {err}")),
     }
 }
 
@@ -1297,6 +1336,14 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
             .iter()
             .map(|item| (*item).to_string())
             .collect(),
+        ignore_present: session
+            .ctx
+            .project_path()
+            .map(|path| first_commit::present_patterns(&path, IGNORE_PATTERNS))
+            .unwrap_or_default(),
+        pending_attach: guard(&session.slots.attach)
+            .as_ref()
+            .is_some_and(|item| item.resumed),
         project_path,
     })
 }
@@ -1364,6 +1411,7 @@ fn outcome_view(url: &str, outcome: &ShareOutcome) -> OutcomeView {
         ShareOutcome::Occupied => ("occupied", String::new(), String::new()),
         ShareOutcome::Unrelated => ("unrelated", String::new(), String::new()),
         ShareOutcome::Locked(info) => ("locked", info.machine.clone(), String::new()),
+        ShareOutcome::Cancelled => ("cancelled", String::new(), String::new()),
         ShareOutcome::Failed(text) => ("failed", String::new(), text.clone()),
     };
     OutcomeView {
@@ -1436,6 +1484,7 @@ fn attach_view(session: &AttachSession) -> AttachView {
         host: share_host(&session.share),
         share: session.share.clone(),
         backup: session.backup.clone().unwrap_or_default(),
+        resumed: session.resumed,
         files: session
             .files
             .iter()

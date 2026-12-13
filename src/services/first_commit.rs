@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
 use crate::ctx::Ctx;
 use crate::error::AppError;
@@ -95,20 +96,64 @@ fn prepare_bare(ctx: &Ctx, share: &str) -> Result<(), AppError> {
 }
 
 fn write_meta(project: &Path, patterns: &[String]) -> Result<(), AppError> {
-    let ignore = patterns
+    let wanted: Vec<&str> = patterns
         .iter()
         .map(|line| line.trim())
         .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\r\n");
-    let ignore = if ignore.is_empty() {
-        "\r\n".into()
-    } else {
-        format!("{ignore}\r\n")
-    };
-    std::fs::write(project.join(".gitignore"), ignore)?;
-    std::fs::write(project.join(".gitattributes"), "* text=auto eol=crlf\r\n")?;
+        .collect();
+    append_missing(project.join(".gitignore"), &wanted)?;
+    append_missing(project.join(".gitattributes"), &["* text=auto eol=crlf"])?;
     Ok(())
+}
+
+/// File đã có thì giữ nguyên dòng cũ, chỉ thêm dòng còn thiếu. So từng dòng sau khi
+/// bỏ khoảng trắng hai đầu.
+fn append_missing(path: std::path::PathBuf, lines: &[&str]) -> Result<(), AppError> {
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let have: std::collections::HashSet<&str> = existing
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let missing: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| !line.is_empty() && !have.contains(line))
+        .collect();
+    if missing.is_empty() {
+        if !path.exists() {
+            std::fs::write(&path, "\r\n")?;
+        }
+        return Ok(());
+    }
+    let mut body = existing;
+    if !body.is_empty() && !body.ends_with(['\n', '\r']) {
+        body.push_str("\r\n");
+    }
+    for line in missing {
+        body.push_str(line);
+        body.push_str("\r\n");
+    }
+    std::fs::write(path, body)?;
+    Ok(())
+}
+
+/// Các mẫu gợi ý đã có trong `.gitignore` của thư mục, để hộp thoại đánh dấu Đã có.
+pub fn present_patterns(project: &Path, patterns: &[&str]) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(project.join(".gitignore")) else {
+        return Vec::new();
+    };
+    let have: std::collections::HashSet<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    patterns
+        .iter()
+        .copied()
+        .filter(|line| have.contains(line))
+        .map(str::to_string)
+        .collect()
 }
 
 fn restore_meta(project: &Path, name: &str, previous: Option<Vec<u8>>) {
@@ -144,13 +189,17 @@ pub fn publish(
         Err(outcome) => return outcome,
     };
     let url = util::to_git_url(share);
-    let output = match ctx.git.run(author_config(
+    let mut call = author_config(
         GitCall::new(["push", &url, "HEAD:refs/heads/main"])
             .worktree(false)
             .label(share)
             .log(LogMode::Always),
         &ctx.author(),
-    )) {
+    );
+    if ctx.busy.load(Ordering::SeqCst) {
+        call = call.cancel(ctx.cancel.clone());
+    }
+    let output = match ctx.git.run(call) {
         Ok(output) => output,
         Err(err) => {
             drop(lock);

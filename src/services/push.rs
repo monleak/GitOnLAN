@@ -1,3 +1,6 @@
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, classify};
@@ -47,10 +50,16 @@ pub fn push_listed(
     }
     let mut items = Vec::new();
     for share in shares {
-        items.push((
-            share.clone(),
-            push_one(ctx, &share, git::LOCAL, None, choice),
-        ));
+        if ctx.cancel.load(Ordering::SeqCst) {
+            items.push((share, ShareOutcome::Cancelled));
+            break;
+        }
+        let outcome = push_one(ctx, &share, git::LOCAL, None, choice);
+        let stop = matches!(outcome, ShareOutcome::Cancelled);
+        items.push((share, outcome));
+        if stop {
+            break;
+        }
     }
     Ok(PushReport { items })
 }
@@ -125,17 +134,31 @@ fn compare_before_push(ctx: &Ctx, share: &str) -> Result<Compare, AppError> {
 }
 
 pub fn fetch_share(ctx: &Ctx, share: &str) -> Result<(), AppError> {
+    fetch_share_limited(ctx, share, None)
+}
+
+/// `timeout` chỉ dùng cho lượt đọc ổ tự động. Việc do người dùng bấm nhận cờ huỷ.
+pub fn fetch_share_limited(
+    ctx: &Ctx,
+    share: &str,
+    timeout: Option<Duration>,
+) -> Result<(), AppError> {
     if !can_reach(share) {
         return Err(AppError::ShareUnreachable(share.to_string()));
     }
     let url = util::to_git_url(share);
     let spec = format!("+refs/heads/main:{}", share_ref(share));
-    let output = ctx.git.run(
-        GitCall::new(["fetch", &url, &spec])
-            .worktree(false)
-            .label(share)
-            .log(LogMode::Silent),
-    )?;
+    let mut call = GitCall::new(["fetch", &url, &spec])
+        .worktree(false)
+        .label(share)
+        .log(LogMode::Silent);
+    if let Some(limit) = timeout {
+        call = call.timeout(limit);
+    }
+    if ctx.busy.load(Ordering::SeqCst) {
+        call = call.cancel(ctx.cancel.clone());
+    }
+    let output = ctx.git.run(call)?;
     if output.code == 0 {
         Ok(())
     } else if empty_remote(&output.stderr_text()) {
@@ -196,14 +219,16 @@ fn push_ref(ctx: &Ctx, share: &str, src: &str, lease: Option<&str>) -> ShareOutc
     }
     args.push(url);
     args.push(format!("{src}:refs/heads/main"));
-    let output = match ctx.git.run(
-        GitCall::new(args)
-            .worktree(false)
-            .label(share)
-            .log(LogMode::Always)
-            .ok_codes(&[0, 1]),
-    ) {
+    let mut call = GitCall::new(args)
+        .worktree(false)
+        .label(share)
+        .log(LogMode::Always);
+    if ctx.busy.load(Ordering::SeqCst) {
+        call = call.cancel(ctx.cancel.clone());
+    }
+    let output = match ctx.git.run(call) {
         Ok(output) => output,
+        Err(AppError::Cancelled) => return ShareOutcome::Cancelled,
         Err(err) => return outcome_from(err),
     };
     if output.code == 0 {
@@ -252,6 +277,7 @@ pub fn outcome_from(err: AppError) -> ShareOutcome {
         AppError::ShareHasNewer(_) => ShareOutcome::Newer,
         AppError::EmptyShare => ShareOutcome::Empty,
         AppError::Locked(info) => ShareOutcome::Locked(info),
+        AppError::Cancelled => ShareOutcome::Cancelled,
         other => ShareOutcome::Failed(other.to_string()),
     }
 }

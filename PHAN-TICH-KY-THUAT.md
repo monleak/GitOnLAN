@@ -113,6 +113,8 @@ Ghi như `settings.json`: viết `config.json.tmp` trong `.gitonlan\` rồi `Mov
 
 `.gitonlan` không vào lịch sử. Mỗi lần mở một thư mục có `.git`, app xem `.git\info\exclude` đã có dòng `/.gitonlan/` chưa, thiếu thì thêm vào cuối file. `info\exclude` chỉ có tác dụng trong repo đó và không được commit, nên app không phải sửa `.gitignore` của nhóm. Visual Studio và công cụ Git khác cũng theo file này.
 
+Trong lúc một lần ghép chưa xong, `.gitonlan` có thêm file `attach.json`. Nội dung và cách dùng nằm ở mục [Ghép máy khác](#ghép-máy-khác).
+
 Danh sách ổ không ghi thành remote trong `.git\config`. App luôn fetch và push bằng đường dẫn. Remote có sẵn trong `.git\config` thì app không đọc và không sửa.
 
 ## Cách gọi Git
@@ -184,6 +186,19 @@ Trước khi gọi Git tới một ổ, thử cổng 445 của máy đó bằng 
 
 Mọi việc mạng chạy ngoài luồng vẽ. Có trạng thái đang chạy. Chờ khoá thì có nút huỷ.
 
+Qua được cổng 445 rồi mạng vẫn có thể rớt, và lệnh Git tới ổ đứng đó. Cách dừng tuỳ ai gọi lệnh:
+
+| Lệnh tới ổ | Giới hạn | Dừng thì |
+|---|---|---|
+| Fetch của lượt đọc ổ tự động | 30 giây cho mỗi ổ | Ổ đó giữ số cũ, lượt đọc sang ổ sau |
+| Fetch và push chạy vì người dùng bấm: đọc ổ trước khi lưu, lấy về, đẩy, kiểm tra lại, cập nhật ổ cũ, tạo trên ổ trống, ghi đè, tạo bản gốc, ghép | Không giới hạn | Người dùng bấm **Huỷ** |
+
+Mỗi tiến trình Git chạy trong một Job Object của Windows. Fetch và push tới một đường dẫn sinh thêm `git-upload-pack` hoặc `git-receive-pack`, nên dừng là `TerminateJobObject`, để tiến trình con không còn chạy với ổ. Module gọi Git chờ tiến trình theo từng nhịp ngắn, mỗi nhịp xem hạn giờ và cờ huỷ.
+
+- Huỷ lúc fetch: việc đang làm dừng ở đó. Thư mục chương trình và `main` chưa đổi gì.
+- Huỷ lúc push: dừng lệnh, thả khoá của ổ đó, không ghi `<ref ổ>`. Kết quả của ổ là đã huỷ. Các ổ chưa tới lượt không chạy. Commit vẫn nằm trên máy. Lần đọc ổ kế tiếp cho biết ổ đã nhận bản hay chưa.
+- Lệnh chỉ ghi vào `.git` và thư mục chương trình, như `merge`, `checkout`, `stash`, không có **Huỷ**. Dừng giữa chừng sẽ để lại thư mục dở.
+
 Tên người commit truyền lúc gửi:
 
 ```text
@@ -213,7 +228,20 @@ Cùng với `core.autocrlf=false`, file chữ xuống dòng theo kiểu Windows 
 
 `.gitignore` ghép từ các mục người dùng còn chọn trong danh sách của bản chức năng.
 
+Thư mục đã có sẵn một trong hai file, thường do Visual Studio tạo, thì app không ghi đè và không xoá dòng nào. App chỉ thêm vào cuối file các dòng còn thiếu: với `.gitignore` là các mục còn chọn, với `.gitattributes` là dòng ở trên. So từng dòng sau khi bỏ khoảng trắng hai đầu, trùng đúng chữ mới tính là đã có. File chưa kết thúc bằng dấu xuống dòng thì thêm dấu đó trước. Không thiếu dòng nào thì không ghi file.
+
 File chuyển vào `data\bo-qua` nằm trong `data\bo-qua\<thời điểm>\`, giữ nguyên đường dẫn tương đối. Dùng cho ghép, lấy về, và bỏ thay đổi.
+
+**File đang bị chương trình khác giữ.** Visual Studio, hoặc chính chương trình đang chạy thử, có thể đang mở một file mà app sắp đổi. Git gặp file như vậy giữa chừng thì dừng, khi một phần thư mục đã đổi. Nên trước khi ghi, app mở thử từng file sắp đổi hoặc sắp xoá mà đang có trên đĩa: `CreateFileW` với `OPEN_EXISTING`, quyền `GENERIC_WRITE | DELETE`, chia sẻ đủ đọc, ghi, và xoá, rồi đóng ngay. Lỗi `ERROR_SHARING_VIOLATION` hoặc `ERROR_LOCK_VIOLATION` là file đang bị giữ. Có file như vậy thì dừng khi chưa đổi gì, lỗi trả về kèm danh sách đường dẫn.
+
+| Việc | File kiểm |
+|---|---|
+| Lấy bản về, sau khi đồng ý và trước bước 1 | File sửa và file xoá trong danh sách sẽ đổi, file `??` sắp chuyển vào `data\bo-qua` |
+| Bỏ thay đổi | File đó |
+| Ghép, trước bước 4 | `.gitignore` và `.gitattributes` đang có |
+| Ghép, lúc bấm **Tiếp tục** | File chọn dùng bản trên ổ mà máy này đang có |
+
+Một chương trình vẫn có thể mở file sau lúc kiểm. Khi đó Git lỗi như cũ và app báo là lỗi lạ, kèm phần Git trả về.
 
 ## Khoá trên ổ chung
 
@@ -268,8 +296,11 @@ Với thư mục có `.git`, app làm tiếp theo thứ tự:
 
 1. Thêm dòng `/.gitonlan/` vào `.git\info\exclude` nếu thiếu.
 2. Thiếu `refs/heads/main` mà đang đứng trên một nhánh: hỏi một lần, đồng ý thì `git branch -m <nhánh đang đứng> main`. Chưa đổi thì app coi như đang ở nhánh thử: gửi chỉ commit, lấy về và đẩy không chạy, bảng ổ không tính quan hệ.
-3. Trong `.git` có `rebase-merge`, `rebase-apply`, `CHERRY_PICK_HEAD`, hoặc `BISECT_LOG`: công cụ khác đang làm dở. App chỉ đọc, các nút ghi tắt. Không đứng trên nhánh nào thì nút lưu tắt cho tới khi chuyển về một nhánh.
+3. Trong `.git` có `rebase-merge`, `rebase-apply`, `CHERRY_PICK_HEAD`, `BISECT_LOG`, `sequencer`, hoặc một `REVERT_HEAD` không phải của app: công cụ khác đang làm dở. App chỉ đọc, các nút ghi tắt, và không xoá hay sửa file nào trong số đó. Không đứng trên nhánh nào thì nút lưu tắt cho tới khi chuyển về một nhánh.
 4. Có `MERGE_HEAD`: một lần gộp đang dở, dải trạng thái mời mở lại màn [Trùng file](#trùng-file). Có `refs/gitonlan/pull-stash`: lần lấy về trước còn dở, chạy tiếp theo mục [Lấy bản về](#lấy-bản-về).
+5. Có `refs/gitonlan/revert`: app đã bắt đầu một lần hoàn commit. Xử lý theo mục [Nhánh, lịch sử, hoàn commit](#nhánh-lịch-sử-hoàn-commit). Mục đó cũng nói `REVERT_HEAD` nào là của app.
+
+Thư mục có `.gitonlan\attach.json`, dù có `.git` hay chưa, là lần ghép trước còn dở. App mở lại hộp ghép theo mục [Ghép máy khác](#ghép-máy-khác).
 
 App không sửa gì khác trong `.git` có sẵn: không đổi `config`, không đụng remote, hook, stash, và các nhánh khác của người dùng.
 
@@ -277,7 +308,7 @@ App không sửa gì khác trong `.git` có sẵn: không đổi `config`, khôn
 
 1. Chọn thư mục chương trình chưa có lịch sử. Hiện danh sách mục bỏ qua, mặc định được chọn.
 2. Chưa có `.git` thì tạo như mục cách gọi Git. Thêm `/.gitonlan/` vào `.git\info\exclude`.
-3. Ghi `.gitignore` và `.gitattributes` vào thư mục chương trình.
+3. Ghi `.gitignore` và `.gitattributes` vào thư mục chương trình. File nào đã có thì chỉ thêm dòng còn thiếu, theo mục [Ba nơi dữ liệu](#ba-nơi-dữ-liệu).
 4. `git add -A` rồi commit. Câu mô tả theo ngôn ngữ đang chọn: `Bản đầu tiên`, `初始版本`, `Initial version`.
 5. Với từng ổ: thử cổng 445. Ổ đã có repo và đã có commit thì dừng cả bước tạo, báo dùng chức năng ghép, không tạo dòng lịch sử thứ hai.
 6. Ổ trống hoặc chưa có thư mục: `git init --bare` tại đúng UNC, lấy khoá, `git push <url> main:refs/heads/main`, thả khoá.
@@ -316,6 +347,27 @@ git branch truoc-ghep-<yyyyMMddHHmmss> main
 ```
 
 Bước 3 khi đó dời `main` sang `<ref ổ>`. Dòng lịch sử cũ nằm nguyên dưới nhánh vừa tạo. Các bước sau giữ nguyên. Huỷ thì `git reset --mixed truoc-ghep-<yyyyMMddHHmmss>` đưa `main` về chỗ cũ, rồi xoá nhánh đó và trả hai file.
+
+**Lần ghép dở.** Từ bước 3 tới lúc người dùng bấm **Tiếp tục** hoặc **Huỷ**, `main` đã theo ổ mà file chưa được chọn. App tắt trong khoảng đó thì lần mở sau phải biết để làm tiếp. Trước bước 2, và trước lệnh tạo nhánh `truoc-ghep-...`, app ghi `.gitonlan\attach.json`, cùng cách ghi với `config.json`:
+
+```json
+{
+  "share": "\\\\MAY-3\\dev\\quan-ly.git",
+  "backupBranch": "truoc-ghep-20261213203000",
+  "moved": "20261213203000",
+  "had": [".gitignore"]
+}
+```
+
+`share` là ổ đang ghép. `backupBranch` chỉ có khi thư mục đã có lịch sử. `moved` là tên thư mục trong `data\bo-qua` giữ bản cũ của hai file. `had` là file nào trong hai file đã có trước lúc ghép. **Tiếp tục** chạy xong, hoặc **Huỷ** chạy xong, thì xoá file này.
+
+Mở thư mục mà file này còn thì app mở lại hộp ghép với ổ đó và chạy lại từ bước 2:
+
+- Nhánh `backupBranch` đã có thì không tạo lại.
+- Bản cũ của hai file đã nằm trong `data\bo-qua\<moved>` thì không chuyển lần nữa.
+- Không tới được ổ thì dùng `<ref ổ>` đã fetch. Chưa có ref đó thì lần ghép chưa đổi gì: app xoá file đánh dấu, không mở hộp ghép.
+
+**Huỷ** ở hộp mở lại chạy như trên, lấy tên nhánh và chỗ giữ hai file từ file đánh dấu.
 
 ### Theo dõi ổ chung
 
@@ -517,6 +569,29 @@ Lịch sử đọc bằng `git log` của nhánh đang đứng, lấy cả phầ
 
 Hoàn một commit: điền sẵn dòng tóm tắt theo bảng message ở trên. `git revert --no-commit <mã>` rồi commit bằng form, để tên người và kiểu message không đi đường khác. Lịch sử cũ còn. Trùng file thì cùng màn trùng file. Commit có hơn một cha là commit gộp: `git revert` không nhận nếu thiếu `-m`, và hoàn một lần gộp là bỏ cả phần việc của người khác, nên app tắt việc hoàn với commit đó.
 
+`git revert --no-commit` luôn để lại `REVERT_HEAD`, có trùng hay không. Công cụ khác hoàn commit cũng để lại đúng file đó, nên chỉ nhìn `REVERT_HEAD` thì không biết lần hoàn của ai. App đánh dấu lần hoàn của mình, như với lần lấy về dở:
+
+```text
+git update-ref refs/gitonlan/revert <mã>      ngay trước git revert --no-commit <mã>
+```
+
+| Trong `.git` | Nghĩa |
+|---|---|
+| `REVERT_HEAD` trỏ đúng mã trong `refs/gitonlan/revert`, và không có `sequencer` | Lần hoàn của app |
+| `REVERT_HEAD` mà không có ref đó, hoặc hai mã khác nhau | Việc của công cụ khác, chỉ đọc |
+| Có `sequencer` | Việc của công cụ khác, chỉ đọc. Hoàn nhiều commit bằng `git revert a b` giữ các commit còn chờ trong thư mục này |
+
+App không xoá `sequencer`, và không xoá `REVERT_HEAD` của công cụ khác. Xoá chúng thì `git revert --continue` của công cụ kia báo không có việc nào đang dở, và các commit còn chờ mất mà không có câu báo nào.
+
+Lần hoàn của app kết thúc bằng `git update-ref -d REVERT_HEAD` rồi `git update-ref -d refs/gitonlan/revert`. Phần hoàn nằm lại trong index và thư mục, là thay đổi chưa lưu.
+
+- Lệnh hoàn không trùng file: kết thúc ngay.
+- Có trùng: giữ cả hai cho tới khi màn trùng file xong. Trong lúc đó dải trạng thái mời mở lại màn trùng file, và app không bắt đầu lần hoàn khác.
+- Lệnh hoàn lỗi trước khi đổi gì: xoá ref đánh dấu.
+- Mở thư mục mà ref đánh dấu còn: lần hoàn của app còn file trùng thì để nguyên. Không còn file trùng thì kết thúc như trên. `REVERT_HEAD` không còn, hoặc không phải của app, thì chỉ xoá ref đánh dấu.
+
+Service xử lý file trùng cũng từ chối khi thư mục đang dở việc của công cụ khác, để không lệnh nào của trang đụng được vào lần hoàn đó.
+
 ## Giao diện và ngôn ngữ
 
 Bố cục, từng hộp thoại, và kiểu nhìn nằm ở [PHAN-TICH-THIET-KE-UI.md](PHAN-TICH-THIET-KE-UI.md). Tóm tắt: một cửa sổ không viền. Ray trái 64px có ba chỗ đang sửa, lịch sử, ổ chung, rồi ngôn ngữ. Thanh trên có tên thư mục kèm các thư mục đã mở gần đây, nhánh hiện tại, lấy về và đẩy kèm hai con số. Người sửa nằm cạnh ô tóm tắt. Tạo bản gốc và ghép chỉ hiện khi thư mục đang mở chưa có lịch sử.
@@ -529,7 +604,7 @@ Chữ trên trang dùng ba font nhúng. Space Grotesk cho tên thư mục, tên 
 
 Manifest vẫn nhúng vào exe lúc build: DPI theo từng màn hình (`PerMonitorV2`), không xin quyền quản trị (`asInvoker`), bật `longPathAware`. Không còn phụ thuộc Common Controls bản 6.
 
-Lỗi đã biết map sang câu trong bộ chữ: không tới ổ, không đủ quyền, đang khoá, ổ có bản mới, trùng khi gộp, thiếu thư mục `git` cạnh exe, công cụ Git khác đang chạy trên thư mục này, thư mục là worktree phụ hoặc submodule. Lỗi lạ có câu ngắn theo ngôn ngữ đang chọn, phần Git trả về nằm ở mục chi tiết.
+Lỗi đã biết map sang câu trong bộ chữ: không tới ổ, không đủ quyền, đang khoá, ổ có bản mới, trùng khi gộp, thiếu thư mục `git` cạnh exe, công cụ Git khác đang chạy trên thư mục này, thư mục là worktree phụ hoặc submodule, file đang bị chương trình khác giữ. Lỗi lạ có câu ngắn theo ngôn ngữ đang chọn, phần Git trả về nằm ở mục chi tiết.
 
 ## Nhật ký
 
@@ -597,5 +672,5 @@ Kiểm mỗi bước bằng MinGit trong thư mục app, trên thư mục tạm 
 6. Lấy về có xem trước: tiến lên, gộp, stash đúng file đụng, dừng nếu mã commit đã đổi. Màn trùng file chọn đúng phía trong cả ba việc.
 7. Kiểm tra ổ và cập nhật ổ cũ, không sửa thư mục chương trình.
 8. Ghi đè có lease đúng mã đã xem.
-9. Lịch sử, nhánh, hoàn commit.
+9. Lịch sử, nhánh, hoàn commit. Một lần hoàn nhiều commit do công cụ khác bắt đầu, sau khi mở bằng app, vẫn `git revert --continue` được hết.
 10. Thư mục đã có Git: vào thẳng ba tab, đổi `master` thành `main`, tạo lịch sử trên ổ trống, ghép với ổ không chung gốc và giữ nhánh `truoc-ghep-...`. Stash và remote có sẵn còn nguyên sau một lần lấy về. Đổi qua lại hai thư mục chương trình, mỗi thư mục hiện đúng danh sách ổ của nó.

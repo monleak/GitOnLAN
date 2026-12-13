@@ -182,7 +182,14 @@ pub fn start_revert(
     oid: &str,
     resolve: &dyn Fn(ConflictKind, &[ConflictFile]) -> Option<Vec<(String, Side)>>,
 ) -> Result<String, AppError> {
-    git::require_writable(&ctx.git)?;
+    let info = git::repo_info(&ctx.git);
+    if info.foreign {
+        return Err(AppError::ForeignWork);
+    }
+    // Lần hoàn trước còn file trùng thì chưa bắt đầu lần mới, để dấu của nó không bị đè.
+    if info.conflict.is_some() {
+        return Err(AppError::Conflict);
+    }
     let commit = git::read_log(&ctx.git, oid, Some(1), false)?
         .into_iter()
         .next()
@@ -190,12 +197,20 @@ pub fn start_revert(
     if commit.parents.len() > 1 {
         return Err(AppError::Message("merge".into()));
     }
-    let output = ctx.git.run(
+    git::mark_revert(&ctx.git, &commit.oid)?;
+    let output = match ctx.git.run(
         GitCall::new(["revert", "--no-commit", oid])
             .log(LogMode::Always)
             .ok_codes(&[0, 1]),
-    )?;
+    ) {
+        Ok(output) => output,
+        Err(err) => {
+            let _ = git::finish_revert(&ctx.git);
+            return Err(err);
+        }
+    };
     if output.code > 1 && git::unmerged_paths(&ctx.git).is_empty() {
+        let _ = git::finish_revert(&ctx.git);
         return Err(classify("", &output));
     }
     loop {

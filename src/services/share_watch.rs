@@ -1,4 +1,5 @@
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use crate::ctx::Ctx;
 use crate::error::AppError;
@@ -8,6 +9,8 @@ use crate::services::push;
 use crate::services::share_lock;
 use crate::services::share_probe::{self, FolderState, can_reach};
 use crate::util::{self, share_host, share_ref};
+
+const AUTO_FETCH: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
 pub struct ShareSnapshot {
@@ -108,10 +111,12 @@ fn read_share(ctx: &Ctx, share: &str) -> ShareSnapshot {
     if !can_reach(share) {
         return blank(share, host, Presence::Unreachable, lock);
     }
-    match push::fetch_share(ctx, share) {
+    match push::fetch_share_limited(ctx, share, Some(AUTO_FETCH)) {
         Err(AppError::EmptyShare) => from_folder(share, host, lock),
         Err(AppError::ShareUnreachable(_)) => blank(share, host, Presence::Unreachable, lock),
         Err(AppError::Permission(_)) => blank(share, host, Presence::Denied, lock),
+        // Hết 30 giây: dùng ref đã có trên máy, không đổi hai con số theo ổ này.
+        Err(AppError::Cancelled) => read_cached(ctx, share),
         Err(_) => match share_probe::folder_state(share) {
             FolderState::Missing => blank(share, host, Presence::Missing, lock),
             FolderState::Denied => blank(share, host, Presence::Denied, lock),

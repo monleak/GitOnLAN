@@ -394,20 +394,23 @@ Chọn một thư mục đã có `.git` và đã có commit thì không qua màn
 | Chưa có nhánh `main` | Hộp hỏi một lần: ổ chung chỉ nhận `main`, đổi tên nhánh `master` đang đứng thành `main`? **Đổi tên** và **Để sau**. Để sau thì dải trạng thái giữ câu đó và nút **Đổi tên thành main** |
 | Thư mục nằm trong một repo lớn hơn | Hộp hỏi ghi đường dẫn thư mục gốc của repo. **Mở thư mục gốc** và **Huỷ**. Huỷ thì giữ thư mục đang mở trước đó |
 | `.git` là file | Một câu: thư mục này là worktree phụ hoặc submodule, app không mở |
-| Đang dở rebase, cherry-pick, hoặc bisect | Dải trạng thái: hãy hoàn tất bằng công cụ đã bắt đầu việc đó. Form gửi, **Lấy về**, **Đẩy**, và **Nhánh** tắt |
+| Đang dở rebase, cherry-pick, bisect, hoặc một lần hoàn commit do công cụ khác bắt đầu | Dải trạng thái: hãy hoàn tất bằng công cụ đã bắt đầu việc đó. Form gửi, **Lấy về**, **Đẩy**, **Nhánh**, và **Hoàn lần lưu này** tắt |
+| Đang dở một lần hoàn do app bắt đầu, còn file trùng | Dải trạng thái giữ câu còn file trùng và nút **Xử lý file trùng**, như một lần gộp dở |
 
 Việc tiếp theo nằm ở tab Ổ chung, theo quan hệ của từng ổ: **Tạo trên ổ này** với ổ trống, **Ghép với ổ này…** với ổ không chung gốc, còn lại lấy về và đẩy như thường.
 
 ### Tạo bản gốc
 
 1. Đã có thư mục và tên người. Thiếu tên thì dừng ở thanh, chưa mở hộp thoại.
-2. Hộp thoại file bỏ qua. Bấm **Tiếp tục** thì app ghi `.gitignore` theo mục còn chọn, ghi `.gitattributes`, commit câu `Bản đầu tiên` theo ngôn ngữ đang chọn, rồi đẩy.
+2. Hộp thoại file bỏ qua. Bấm **Tiếp tục** thì app ghi `.gitignore` theo mục còn chọn, ghi `.gitattributes`, file nào đã có thì chỉ thêm dòng còn thiếu, commit câu `Bản đầu tiên` theo ngôn ngữ đang chọn, rồi đẩy.
 3. Trong lúc chạy, màn bắt đầu hiện tên ổ đang đẩy. Chưa xong thì chưa vào ba tab.
 4. Xong, vào tab Ổ chung. Toast kể ổ đã đẩy và ổ không tới được. Ổ đã có lịch sử thì dừng cả bước tạo, câu trên màn nói hãy dùng **Ghép máy này**, không tạo dòng lịch sử thứ hai.
 
 ### Ghép
 
 Mở hộp thoại ghép ở mục dưới. Xong việc chọn file, đóng hộp thoại, vào tab Đang sửa. Phần còn lệch là thay đổi chưa gửi. Form trống để người dùng gửi. App không tự commit lúc ghép.
+
+App bị tắt khi hộp thoại ghép còn mở thì lần mở sau hộp thoại đó tự mở lại với đúng ổ đó, trước khi người dùng làm việc khác. Một câu trên cùng: lần ghép trước chưa xong. Các lựa chọn về mặc định. **Huỷ** vẫn đưa thư mục về như trước lúc ghép.
 
 ## Hộp thoại
 
@@ -420,6 +423,8 @@ Hộp thoại có danh sách và diff thì đổi cỡ được, cùng cỡ tố
 Hộp thoại trước commit đầu. Danh sách ô chọn, mặc định được chọn. Nhãn là đúng mẫu file, không dịch: `bin/`, `obj/`, `Exe/`, `.vs/`, `*.user`, `*.suo`, `TestResults/`, `*.log`, `*.pdb`, `*.cache`, `UpgradeLog*.htm`, `_UpgradeReport_Files/`, `packages/`.
 
 Dòng `packages/` có thêm một câu: bỏ chọn nếu nhóm vẫn đưa gói NuGet vào lịch sử vì máy build không restore được.
+
+Thư mục đã có `.gitignore` thì một câu trên danh sách: file đang có được giữ nguyên, app chỉ thêm các mục chưa có. Mục đã có sẵn trong file thì ô chọn tắt, kèm chữ **Đã có**, vì app không xoá dòng nào của file đó.
 
 **Tiếp tục** ghi các mục còn chọn. **Huỷ** không tạo commit.
 
@@ -567,7 +572,9 @@ Hết dòng chưa chọn thì **Gộp tiếp** bật. Đóng hộp thoại giữ
 
 ### Lỗi
 
-Lỗi đã biết là một câu theo ngôn ngữ đang chọn, hiện trên dải trạng thái và trên dòng ổ nếu gắn với một ổ: không tới ổ, không đủ quyền, đang khoá, ổ có bản mới, trùng khi gộp, thiếu thư mục `git` cạnh exe, công cụ Git khác đang chạy trên thư mục này.
+Lỗi đã biết là một câu theo ngôn ngữ đang chọn, hiện trên dải trạng thái và trên dòng ổ nếu gắn với một ổ: không tới ổ, không đủ quyền, đang khoá, ổ có bản mới, trùng khi gộp, thiếu thư mục `git` cạnh exe, công cụ Git khác đang chạy trên thư mục này, file đang bị chương trình khác giữ.
+
+File đang bị chương trình khác giữ: câu lỗi nêu tên file, nhiều file thì vài tên đầu rồi số file còn lại. Câu nói thêm rằng chưa có gì bị đổi, hãy đóng chương trình đang mở file rồi làm lại. Gặp ở bỏ thay đổi, ở **Đồng ý** của màn xem trước, và ở hộp thoại ghép. Hộp thoại đang mở thì ở nguyên, để bấm lại được.
 
 Lỗi lạ: một câu ngắn theo ngôn ngữ đang chọn, nút **Chi tiết** mở ô chỉ đọc với phần Git trả về. Ô chi tiết không dịch.
 
@@ -577,9 +584,17 @@ Mọi lần đọc hoặc ghi ổ chạy ngoài luồng vẽ. Dòng dưới cùn
 
 Trong lúc lưu, đẩy, hoặc lấy về, các nút **Lưu**, **Đẩy**, **Lấy về**, **Kiểm tra lại**, nút thư mục chương trình, tạo nhánh và chuyển nhánh tắt. Danh sách file và lịch sử vẫn xem được.
 
-Lượt đọc ổ tự động không tắt nút nào và không hiện hộp thoại. Nó chỉ đổi hai con số và dòng dưới cùng. Đọc lỗi thì giữ số cũ.
+Lượt đọc ổ tự động không tắt nút nào và không hiện hộp thoại. Nó chỉ đổi hai con số và dòng dưới cùng. Đọc lỗi thì giữ số cũ. Một ổ không trả lời trong 30 giây thì lượt này bỏ ổ đó, cũng giữ số cũ.
 
-**Huỷ** chỉ có khi đang chờ khoá. Không có nút huỷ giữa lúc đẩy, vì lúc đó app đang giữ khoá ổ.
+Việc tới ổ chạy vì người dùng bấm thì không giới hạn giờ. **Huỷ** nằm cạnh tên việc trên dòng dưới cùng, trong lúc đang chờ khoá, đang đọc ổ, hoặc đang đẩy.
+
+| Huỷ lúc | Kết quả |
+|---|---|
+| Đang chờ khoá | Bỏ chờ ổ đó |
+| Đang đọc ổ: trước khi lưu, lấy về, kiểm tra lại | Việc dừng. Thư mục chương trình chưa đổi gì, form giữ nguyên |
+| Đang đẩy | App dừng lệnh và mở khoá của ổ đó. Thẻ ổ ghi **Đã huỷ**. Các ổ chưa tới lượt không chạy. Lần lưu vẫn nằm trên máy |
+
+Lúc app đang ghi vào thư mục chương trình, như gộp sau khi đã **Đồng ý** ở màn xem trước, không có **Huỷ**. Dừng giữa chừng sẽ để lại thư mục dở.
 
 Một ổ lỗi không đổi các ổ đã xong.
 

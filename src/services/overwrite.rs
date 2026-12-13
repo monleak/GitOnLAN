@@ -61,6 +61,7 @@ pub fn run(
         }
         crate::model::ShareOutcome::Occupied => Err(AppError::ShareOccupied(plan.share.clone())),
         crate::model::ShareOutcome::Unrelated => Err(AppError::Message("unrelated".into())),
+        crate::model::ShareOutcome::Cancelled => Err(AppError::Cancelled),
         crate::model::ShareOutcome::Failed(detail) => Err(AppError::Message(detail)),
     }
 }

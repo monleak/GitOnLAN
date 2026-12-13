@@ -1,5 +1,5 @@
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use crate::git::GitRunner;
 use crate::log::Logger;
@@ -16,6 +16,8 @@ pub struct Ctx {
     pub log: Logger,
     pub machine: String,
     pub busy: AtomicBool,
+    /// Người dùng bấm Huỷ lúc đang đẩy / lấy về / đọc ổ.
+    pub cancel: Arc<AtomicBool>,
 }
 
 impl Ctx {

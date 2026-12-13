@@ -96,6 +96,8 @@ pub fn bind(ctx: &Ctx, path: &Path) -> Result<FolderKind, AppError> {
     *ctx.project.lock().unwrap_or_else(|err| err.into_inner()) = config;
     if path.join(".git").is_dir() {
         ensure_exclude(path)?;
+        // Lỗi ở đây không chặn việc mở thư mục: lần mở sau thử lại.
+        let _ = git::settle_revert(&ctx.git);
     }
     Ok(kind)
 }

@@ -35,6 +35,7 @@ pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     else {
         return Ok(());
     };
+    util::require_writable_files(&project, &[rel.clone()])?;
     let src = project_join(&project, &rel);
     if entry.x == b'?' || entry.y == b'?' {
         if src.exists() {
