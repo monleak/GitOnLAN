@@ -1,3 +1,5 @@
+use std::collections::{HashSet, VecDeque};
+
 use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, classify};
@@ -190,9 +192,279 @@ pub fn send_path_again(ctx: &Ctx, raw: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-pub fn relative_project(ctx: &Ctx, picked: &std::path::Path) -> Result<String, AppError> {
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectNode {
+    pub name: String,
+    pub path: String,
+    pub directory: bool,
+    pub ignored: bool,
+    pub own_rule: bool,
+    pub protected: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLookup {
+    pub nodes: Vec<ProjectNode>,
+    pub truncated: bool,
+}
+
+pub fn list_children(ctx: &Ctx, raw: &str) -> Result<Vec<ProjectNode>, AppError> {
     let project = project_of(ctx)?;
-    resolve_rel(&project, &picked.to_string_lossy())
+    let rel = if raw.trim().is_empty() {
+        String::new()
+    } else {
+        resolve_rel(&project, raw)?
+    };
+    let dir = if rel.is_empty() {
+        project.clone()
+    } else {
+        project_join(&project, &rel)
+    };
+    if !dir.is_dir() {
+        return Err(AppError::StopMissing);
+    }
+    let mut nodes = read_level(&dir, &rel)?;
+    annotate(ctx, &mut nodes, &read_ignore(&project))?;
+    nodes.sort_by(node_order);
+    Ok(nodes)
+}
+
+pub fn search_project(ctx: &Ctx, query: &str) -> Result<ProjectLookup, AppError> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(ProjectLookup {
+            nodes: Vec::new(),
+            truncated: false,
+        });
+    }
+    let project = project_of(ctx)?;
+    let ignore = read_ignore(&project);
+    let mut matches = Vec::new();
+    let mut truncated = false;
+    let mut visited = 0usize;
+    let mut queue = VecDeque::from([String::new()]);
+    while let Some(rel) = queue.pop_front() {
+        if truncated {
+            break;
+        }
+        let dir = if rel.is_empty() {
+            project.clone()
+        } else {
+            project_join(&project, &rel)
+        };
+        let mut children = match read_level(&dir, &rel) {
+            Ok(children) => children,
+            Err(_) => continue,
+        };
+        visited += children.len();
+        if visited > 8_000 {
+            truncated = true;
+            children.truncate(children.len().saturating_sub(visited - 8_000));
+        }
+        annotate(ctx, &mut children, &ignore)?;
+        children.sort_by(node_order);
+        for child in children {
+            if child.path.to_lowercase().contains(&needle) {
+                if matches.len() >= 200 {
+                    truncated = true;
+                } else {
+                    matches.push(child.clone());
+                }
+            }
+            if child.directory && !child.ignored && !truncated {
+                queue.push_back(child.path);
+            }
+        }
+    }
+    Ok(ProjectLookup {
+        nodes: matches,
+        truncated,
+    })
+}
+
+pub fn ignored_rules(ctx: &Ctx) -> Result<Vec<ProjectNode>, AppError> {
+    let project = project_of(ctx)?;
+    let mut nodes = Vec::new();
+    for line in ignore_lines(&read_ignore(&project)) {
+        let Some((body, directory)) = rule_parts(line) else {
+            continue;
+        };
+        let path = util::rel_slash(body);
+        if path.is_empty()
+            || protected(&path)
+            || path.split('/').any(|part| part == "." || part == "..")
+        {
+            continue;
+        }
+        let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+        nodes.push(ProjectNode {
+            name,
+            path,
+            directory,
+            ignored: true,
+            own_rule: true,
+            protected: false,
+        });
+    }
+    nodes.sort_by(node_order);
+    nodes.dedup_by(|left, right| {
+        left.directory == right.directory && left.path.eq_ignore_ascii_case(&right.path)
+    });
+    Ok(nodes)
+}
+
+pub fn stop_paths(ctx: &Ctx, raws: &[String]) -> Result<(), AppError> {
+    let kept = chosen_paths(ctx, raws, true)?;
+    for rel in &kept {
+        let project = project_of(ctx)?;
+        let full = project_join(&project, rel);
+        let tracked = tracked_under(ctx, rel)?;
+        if !full.exists() && tracked.is_empty() {
+            return Err(AppError::StopMissing);
+        }
+    }
+    for rel in &kept {
+        stop_sending(ctx, rel)?;
+    }
+    Ok(())
+}
+
+pub fn restore_paths(ctx: &Ctx, raws: &[String]) -> Result<(), AppError> {
+    let kept = chosen_paths(ctx, raws, false)?;
+    for rel in kept {
+        send_path_again(ctx, &rel)?;
+    }
+    Ok(())
+}
+
+fn read_level(dir: &std::path::Path, rel: &str) -> Result<Vec<ProjectNode>, AppError> {
+    let mut nodes = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if hidden_name(&name) {
+            continue;
+        }
+        let path = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        if hidden_name(path.split('/').next().unwrap_or(&path)) {
+            continue;
+        }
+        let directory = entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false);
+        nodes.push(ProjectNode {
+            name,
+            path,
+            directory,
+            ignored: false,
+            own_rule: false,
+            protected: false,
+        });
+    }
+    Ok(nodes)
+}
+
+fn annotate(ctx: &Ctx, nodes: &mut [ProjectNode], ignore: &str) -> Result<(), AppError> {
+    let paths: Vec<String> = nodes.iter().map(|node| node.path.clone()).collect();
+    let hit = ignored_paths(ctx, &paths)?;
+    for node in nodes {
+        node.protected = protected(&node.path);
+        node.own_rule = exact_rule(ignore, &ignore_rule(&node.path, node.directory));
+        node.ignored = node.own_rule
+            || hit.contains(&node.path.to_lowercase())
+            || ignore_covers(ignore, &node.path);
+    }
+    Ok(())
+}
+
+fn ignored_paths(ctx: &Ctx, paths: &[String]) -> Result<HashSet<String>, AppError> {
+    let mut hit = HashSet::new();
+    for chunk in paths.chunks(50) {
+        if chunk.is_empty() {
+            continue;
+        }
+        let mut body = Vec::new();
+        for path in chunk {
+            body.extend(path.as_bytes());
+            body.push(0);
+        }
+        let output = ctx.git.run(
+            GitCall::new(["check-ignore", "-z", "--stdin"])
+                .log(LogMode::OnError)
+                .ok_codes(&[0, 1])
+                .stdin(body),
+        )?;
+        if output.code > 1 {
+            return Err(classify("", &output));
+        }
+        for part in output.stdout.split(|byte| *byte == 0) {
+            if part.is_empty() {
+                continue;
+            }
+            hit.insert(util::rel_slash(&String::from_utf8_lossy(part)).to_lowercase());
+        }
+    }
+    Ok(hit)
+}
+
+fn chosen_paths(ctx: &Ctx, raws: &[String], drop_children: bool) -> Result<Vec<String>, AppError> {
+    if raws.is_empty() {
+        return Err(AppError::StopMissing);
+    }
+    let project = project_of(ctx)?;
+    let mut rels = Vec::new();
+    for raw in raws {
+        let rel = resolve_rel(&project, raw)?;
+        if protected(&rel) {
+            return Err(AppError::StopProtected);
+        }
+        rels.push(rel);
+    }
+    rels.sort_by(|left, right| {
+        if drop_children {
+            left.to_lowercase().cmp(&right.to_lowercase())
+        } else {
+            left.len()
+                .cmp(&right.len())
+                .then(left.to_lowercase().cmp(&right.to_lowercase()))
+        }
+    });
+    rels.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    if !drop_children {
+        return Ok(rels);
+    }
+    let mut kept: Vec<String> = Vec::new();
+    for rel in rels {
+        if kept.iter().any(|parent| path_under(parent, &rel)) {
+            continue;
+        }
+        kept.retain(|child| !path_under(&rel, child));
+        kept.push(rel);
+    }
+    Ok(kept)
+}
+
+fn path_under(parent: &str, child: &str) -> bool {
+    let parent = parent.trim_matches('/');
+    child.len() > parent.len()
+        && child.as_bytes().get(parent.len()) == Some(&b'/')
+        && child[..parent.len()].eq_ignore_ascii_case(parent)
+}
+
+fn node_order(left: &ProjectNode, right: &ProjectNode) -> std::cmp::Ordering {
+    right
+        .directory
+        .cmp(&left.directory)
+        .then_with(|| left.path.to_lowercase().cmp(&right.path.to_lowercase()))
+}
+
+fn hidden_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == ".git" || lower == ".gitonlan"
 }
 
 fn project_of(ctx: &Ctx) -> Result<std::path::PathBuf, AppError> {

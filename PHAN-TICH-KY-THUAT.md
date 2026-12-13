@@ -368,6 +368,8 @@ File trên đĩa không đổi. Rồi thêm một dòng vào `.gitignore`: thư 
 
 Chưa commit. Lần gửi sau mới ghi phần xoá và dòng `.gitignore`. `git add -A` không đưa lại file đang bị bỏ qua.
 
+Hộp thoại đọc thư mục chương trình từng cấp, không mở hộp chọn file của Windows. `.git` và `.gitonlan` không đưa vào danh sách. Ô tìm chỉ đi trong thư mục đó. Nhiều đường dẫn đã chọn thì mỗi đường dẫn một lần lệnh trên. Đường dẫn nằm trong một thư mục cũng được chọn thì bỏ, vì thư mục cha đã phủ.
+
 Đưa lại: xoá đúng dòng đó, rồi `git add -A -- <đường dẫn>`. Quy tắc cha còn phủ thì dừng và nói tên quy tắc đó.
 
 Đang ở `main` hay nhánh khác, commit xong thì dừng. Không đẩy. Đang ở nhánh khác thì không đọc ổ, vì lần gửi đó không đẩy.

@@ -201,6 +201,12 @@
           "markdownDescription": "Enables the history_files command without any pre-configured scope."
         },
         {
+          "description": "Enables the ignored_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ignored-rules",
+          "markdownDescription": "Enables the ignored_rules command without any pre-configured scope."
+        },
+        {
           "description": "Enables the load_branches command without any pre-configured scope.",
           "type": "string",
           "const": "allow-load-branches",
@@ -237,18 +243,6 @@
           "markdownDescription": "Enables the pick_folder command without any pre-configured scope."
         },
         {
-          "description": "Enables the pick_project_file command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-pick-project-file",
-          "markdownDescription": "Enables the pick_project_file command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the pick_project_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-pick-project-folder",
-          "markdownDescription": "Enables the pick_project_folder command without any pre-configured scope."
-        },
-        {
           "description": "Enables the pick_share command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-share",
@@ -283,6 +277,18 @@
           "type": "string",
           "const": "allow-probe",
           "markdownDescription": "Enables the probe command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_children command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-children",
+          "markdownDescription": "Enables the project_children command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the project_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-project-search",
+          "markdownDescription": "Enables the project_search command without any pre-configured scope."
         },
         {
           "description": "Enables the pull_diff command without any pre-configured scope.",
@@ -325,6 +331,12 @@
           "type": "string",
           "const": "allow-resolve-conflict",
           "markdownDescription": "Enables the resolve_conflict command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restore_paths command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-paths",
+          "markdownDescription": "Enables the restore_paths command without any pre-configured scope."
         },
         {
           "description": "Enables the revert_commit command without any pre-configured scope.",
@@ -391,6 +403,12 @@
           "type": "string",
           "const": "allow-snapshot",
           "markdownDescription": "Enables the snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_paths command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-paths",
+          "markdownDescription": "Enables the stop_paths command without any pre-configured scope."
         },
         {
           "description": "Enables the stop_sending command without any pre-configured scope.",
@@ -495,6 +513,12 @@
           "markdownDescription": "Denies the history_files command without any pre-configured scope."
         },
         {
+          "description": "Denies the ignored_rules command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ignored-rules",
+          "markdownDescription": "Denies the ignored_rules command without any pre-configured scope."
+        },
+        {
           "description": "Denies the load_branches command without any pre-configured scope.",
           "type": "string",
           "const": "deny-load-branches",
@@ -531,18 +555,6 @@
           "markdownDescription": "Denies the pick_folder command without any pre-configured scope."
         },
         {
-          "description": "Denies the pick_project_file command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-pick-project-file",
-          "markdownDescription": "Denies the pick_project_file command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the pick_project_folder command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-pick-project-folder",
-          "markdownDescription": "Denies the pick_project_folder command without any pre-configured scope."
-        },
-        {
           "description": "Denies the pick_share command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-share",
@@ -577,6 +589,18 @@
           "type": "string",
           "const": "deny-probe",
           "markdownDescription": "Denies the probe command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_children command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-children",
+          "markdownDescription": "Denies the project_children command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the project_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-project-search",
+          "markdownDescription": "Denies the project_search command without any pre-configured scope."
         },
         {
           "description": "Denies the pull_diff command without any pre-configured scope.",
@@ -619,6 +643,12 @@
           "type": "string",
           "const": "deny-resolve-conflict",
           "markdownDescription": "Denies the resolve_conflict command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_paths command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-paths",
+          "markdownDescription": "Denies the restore_paths command without any pre-configured scope."
         },
         {
           "description": "Denies the revert_commit command without any pre-configured scope.",
@@ -685,6 +715,12 @@
           "type": "string",
           "const": "deny-snapshot",
           "markdownDescription": "Denies the snapshot command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_paths command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-paths",
+          "markdownDescription": "Denies the stop_paths command without any pre-configured scope."
         },
         {
           "description": "Denies the stop_sending command without any pre-configured scope.",

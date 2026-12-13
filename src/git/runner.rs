@@ -26,6 +26,7 @@ pub struct GitCall {
     pub label: String,
     pub log: LogMode,
     pub ok_codes: &'static [i32],
+    pub stdin: Vec<u8>,
 }
 
 impl GitCall {
@@ -39,6 +40,7 @@ impl GitCall {
             label: String::new(),
             log: LogMode::Always,
             ok_codes: &[0],
+            stdin: Vec::new(),
         }
     }
 
@@ -74,6 +76,11 @@ impl GitCall {
 
     pub fn ok_codes(mut self, codes: &'static [i32]) -> Self {
         self.ok_codes = codes;
+        self
+    }
+
+    pub fn stdin(mut self, bytes: Vec<u8>) -> Self {
+        self.stdin = bytes;
         self
     }
 }
@@ -218,10 +225,14 @@ impl GitRunner {
         project: Option<&Path>,
     ) -> Result<(GitOutput, Vec<String>), AppError> {
         let mut cmd = Command::new(&self.exe);
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .creation_flags(CREATE_NO_WINDOW);
+        cmd.stdin(if call.stdin.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW);
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         } else {
@@ -265,6 +276,12 @@ impl GitRunner {
         let mut stderr_pipe = child.stderr.take();
         let stdout_thread = std::thread::spawn(move || read_all(stdout_pipe.as_mut()));
         let stderr_thread = std::thread::spawn(move || read_all(stderr_pipe.as_mut()));
+        if !call.stdin.is_empty() {
+            if let Some(mut pipe) = child.stdin.take() {
+                use std::io::Write;
+                let _ = pipe.write_all(&call.stdin);
+            }
+        }
         let status = child
             .wait()
             .map_err(|err| AppError::Message(err.to_string()))?;

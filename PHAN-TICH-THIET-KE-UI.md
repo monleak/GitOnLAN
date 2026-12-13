@@ -144,9 +144,9 @@ Số bằng 0 thì không hiện số, icon và chữ vẫn ở trên nút. Hai 
 
 **Lưu** không nằm trên thanh. Nó nằm trong form tab Đang sửa, vì phải có loại và tóm tắt.
 
-**Đẩy** không tạo lần lưu. Chip trên thanh chỉ mở tab Ổ chung. Nút đẩy ở tab đó. **Lưu** trên `main` đọc các ổ trước. Ổ có bản mới thì chưa lưu, form giữ nguyên, hộp thoại xem trước mở ngay. Không có bản mới thì chỉ lưu trên máy. Đang có file chưa lưu mà bấm **Đẩy** thì chỉ đẩy các lần lưu đã có. Dải trạng thái nói rõ các file chưa lưu không nằm trong lần đẩy này.
+**Đẩy** không tạo lần lưu. Chip trên thanh chỉ mở tab Ổ chung. Nút đẩy ở tab đó. **Lưu** trên `main` đọc các ổ trước. Ổ có bản mới thì chưa lưu, form giữ nguyên, hộp thoại xem trước mở ngay. Không có bản mới thì chỉ lưu trên máy. Đang có file chưa lưu mà bấm **Đẩy** thì chỉ đẩy các lần lưu đã có. Toast nói rõ các file chưa lưu không nằm trong lần đẩy này.
 
-**Lấy về** chưa ghi file. Có nhiều ổ đang giữ bản mới thì hỏi lấy từ ổ nào, ổ mới nhất có dấu đề xuất. Rồi mở hộp thoại xem trước. Một ổ thì mở thẳng hộp đó. Đang khớp thì chỉ báo trên dải trạng thái.
+**Lấy về** chưa ghi file. Có nhiều ổ đang giữ bản mới thì hỏi lấy từ ổ nào, ổ mới nhất có dấu đề xuất. Rồi mở hộp thoại xem trước. Một ổ thì mở thẳng hộp đó. Đang khớp thì một toast báo đang khớp.
 
 Đang ở nhánh khác `main` thì **Lấy về** và **Đẩy** tắt. Dải trạng thái giữ một câu: đang ở nhánh thử, chuyển về `main` để lấy về và đẩy.
 
@@ -154,18 +154,20 @@ Chưa khai ổ nào thì **Lấy về** và **Đẩy** tắt. Câu trên dải t
 
 ## Dải trạng thái
 
-Một dòng dưới thanh, ẩn khi không có gì để báo. Mỗi lúc một câu, theo thứ tự ưu tiên: việc đang dở cần người dùng, kết quả lần gửi hoặc lấy gần nhất, rồi tới nhắc nhở.
+Nằm dưới thanh, ẩn khi không có việc cố định nào còn đúng. Chỉ việc đang dở và nhắc nhở còn đúng thì ở đây: gộp dở, việc của công cụ khác, chưa có nhánh `main`, không đứng trên nhánh, thiếu người sửa, đang ở nhánh thử, chưa có ổ, ổ có lần lưu mới, ổ chưa có lịch sử, chưa đọc được ổ, thiếu thư mục `git`.
+
+Mỗi việc một dòng. Nhiều việc thì nhiều dòng, xếp dọc, không đè lên nhau. Mỗi dòng có icon và nền theo loại: xong nền `#e7f4ec` chữ `#0b8a54`, lỗi nền `#f8efec` chữ `#8a3a30`, cảnh báo nền `#fbf6ea` chữ `#6e5316`, nhắc nền `#eef3f7` chữ `#2a4558`. Có việc thì nút thường đứng cạnh câu. Nút đóng ẩn dòng đó cho đến khi tình trạng đổi, hoặc đến khi mở thư mục khác.
 
 ```text
-Ổ có 2 commit mới của Trần Thị B.                          [Xem bản mới]
-Đã đẩy 2/3 ổ. MAY-2 đang bị PC-01 khoá.                    [Xem ổ]
-Đã lưu trên máy, chưa lên ổ nào: phải lấy bản mới về trước. [Xem bản mới]
-Đang gộp dở, còn 2 file trùng.                             [Xử lý file trùng]
-Thư mục này chưa có nhánh main, đang đứng ở master.        [Đổi tên thành main]
-MAY-5 chưa có lịch sử.                                     [Xem ổ]
+Đang gộp dở, còn 2 file trùng.                         [Xử lý file trùng]  ×
+Thư mục này chưa có nhánh main, đang đứng ở master.   [Đổi tên thành main] ×
+Ổ có 2 lần lưu mới của Trần Thị B.                     [Xem bản mới]       ×
+MAY-5 chưa có lịch sử.                                 [Xem ổ]             ×
 ```
 
 **Xem bản mới** mở hộp thoại xem trước. **Xem ổ** chuyển sang tab Ổ chung.
+
+Kết quả vừa xong không chiếm dải này. Lưu xong, đang khớp, đẩy xong, chưa lưu vì ổ có bản mới, file chưa lưu không nằm trong lần đẩy: một toast góc dưới phải. Toast dùng cùng các loại màu đó và có icon. Tự biến sau vài giây. Có nút thì nút nằm trên toast. Đưa chuột vào thì toast chờ thêm. Đóng được bằng ×.
 
 ## Tab Đang sửa
 
@@ -191,7 +193,7 @@ Cột: trạng thái bằng chữ, rồi đường dẫn tương đối bằng J
 
 Đầu danh sách có công tắc hai kiểu nhìn: **Đang sửa** và **Cả thư mục**. Không thêm tab thứ tư trên ray. Form lưu vẫn nằm dưới, vì sau khi gỡ, phần xoá hiện ở **Đang sửa** và người dùng tự bấm **Lưu**.
 
-**Đang sửa** là danh sách ở trên. Dưới danh sách có nút **Gỡ file hoặc thư mục…** cho đường dẫn không hiện trong danh sách, hoặc khi muốn gõ đường dẫn. Hộp thoại có ô đường dẫn, **Chọn file**, **Chọn thư mục**, **Gỡ khỏi bản chung**, **Đưa lại vào bản chung**, và **Huỷ**. Hộp chọn của Windows mở trong thư mục chương trình. Nút mặc định là **Huỷ**.
+**Đang sửa** là danh sách ở trên. Dưới danh sách có nút **Gỡ file hoặc thư mục…** cho đường dẫn không hiện trong danh sách. Hộp thoại chỉ liệt kê thư mục chương trình, mở từng cấp. Mỗi dòng có ô chọn. Chọn được nhiều file và nhiều thư mục cùng lúc. Chọn một thư mục là chọn cả thư mục đó; file bên trong không được chọn thêm. `.git` và `.gitonlan` không hiện. `.gitignore` và `.gitattributes` hiện nhưng không chọn được. Đường dẫn đang bị bỏ qua có nhãn **Bỏ qua** và không chọn để gỡ. Ô tìm chỉ lọc trong dự án này. Cùng hộp thoại có **Đưa lại vào bản chung**: danh sách các quy tắc đúng một đường dẫn, mỗi dòng một ô chọn. Nút việc tắt khi chưa chọn gì. Nút mặc định là **Huỷ**.
 
 **Cả thư mục** là cây của thư mục chương trình, mở từng cấp. `.git` và `.gitonlan` không hiện. Thư mục đứng trước file, rồi sắp theo tên. Mỗi dòng là tên, không phải cả đường dẫn, chữ mono, thụt theo cấp. Dòng dài thì cắt, tooltip là cả đường dẫn.
 
@@ -252,9 +254,9 @@ Tên người và tên nhánh trên nút không dịch. Đổi người sửa tr
 
 Nút lưu bật khi đã có người sửa, tóm tắt không chỉ là khoảng trắng, và nhóm **Sẽ lưu** có file. Đang gộp dở thì form tắt cho tới khi hết file trùng.
 
-Commit vừa tạo thì tóm tắt và ba ô phụ xoá ngay, danh sách file đang sửa tải lại ngay. Loại và tên người giữ nguyên. Chưa đẩy. Dải trạng thái nói đã lưu trên máy, kèm nút sang tab Ổ chung. Kết quả từng ổ hiện khi người dùng bấm **Đẩy** ở tab đó.
+Commit vừa tạo thì tóm tắt và ba ô phụ xoá ngay, danh sách file đang sửa tải lại ngay. Loại và tên người giữ nguyên. Chưa đẩy. Toast nói đã lưu trên máy, kèm nút sang tab Ổ chung. Kết quả từng ổ hiện khi người dùng bấm **Đẩy** ở tab đó.
 
-Ổ có bản mới thì chưa tạo commit. Form giữ nguyên. Dải trạng thái nói chưa gửi, kèm nút xem bản mới, và hộp thoại xem trước mở ngay. Đây là đường đi thường ngày khi hai người cùng gửi trong một buổi, không phải lỗi.
+Ổ có bản mới thì chưa tạo commit. Form giữ nguyên. Toast nói chưa gửi, kèm nút xem bản mới, và hộp thoại xem trước mở ngay. Đây là đường đi thường ngày khi hai người cùng gửi trong một buổi, không phải lỗi.
 
 Nếu ổ vừa nhận commit của máy khác sau lúc kiểm tra, commit vừa tạo vẫn nằm trên máy và hộp thoại xem trước vẫn mở.
 
@@ -401,7 +403,7 @@ Việc tiếp theo nằm ở tab Ổ chung, theo quan hệ của từng ổ: **T
 1. Đã có thư mục và tên người. Thiếu tên thì dừng ở thanh, chưa mở hộp thoại.
 2. Hộp thoại file bỏ qua. Bấm **Tiếp tục** thì app ghi `.gitignore` theo mục còn chọn, ghi `.gitattributes`, commit câu `Bản đầu tiên` theo ngôn ngữ đang chọn, rồi đẩy.
 3. Trong lúc chạy, màn bắt đầu hiện tên ổ đang đẩy. Chưa xong thì chưa vào ba tab.
-4. Xong, vào tab Ổ chung. Dải trạng thái kể ổ đã đẩy và ổ không tới được. Ổ đã có lịch sử thì dừng cả bước tạo, câu trên màn nói hãy dùng **Ghép máy này**, không tạo dòng lịch sử thứ hai.
+4. Xong, vào tab Ổ chung. Toast kể ổ đã đẩy và ổ không tới được. Ổ đã có lịch sử thì dừng cả bước tạo, câu trên màn nói hãy dùng **Ghép máy này**, không tạo dòng lịch sử thứ hai.
 
 ### Ghép
 
@@ -600,7 +602,7 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 | Sẽ ghi, message đầy đủ | Khối chỉ đọc. Message lịch sử dùng Inter, tên file trong đó vẫn mono |
 | Chi tiết lỗi | Khối mono chỉ đọc |
 | Vạch chia | Vạch tóc 1px, kéo bằng chuột |
-| Dải trạng thái | Một dòng dưới thanh. Có nút thì nút là nút thường, trừ khi đó là việc chính của dải |
+| Dải trạng thái | Nhiều dòng dưới thanh khi có nhiều việc cố định. Mỗi dòng có icon, màu theo loại, và nút đóng. Kết quả vừa xong là toast góc dưới phải |
 | Dòng dưới cùng | Chữ phụ, mono, sát mép dưới |
 | Nút gửi | Nút chính, chữ trắng trên `#0ea968` |
 
@@ -646,7 +648,7 @@ Tạo bản gốc: màn bắt đầu, hộp thoại file bỏ qua, đang đẩy 
 
 Ghép: màn bắt đầu, hộp thoại ba nhóm, tab Đang sửa với form trống.
 
-Lưu, khi ổ chưa có gì mới: tab Đang sửa, form, nút lưu, danh sách hết file vừa lưu, dải trạng thái nói đã lưu trên máy. Chưa đẩy.
+Lưu, khi ổ chưa có gì mới: tab Đang sửa, form, nút lưu, danh sách hết file vừa lưu, toast nói đã lưu trên máy. Chưa đẩy.
 
 Lưu, khi ổ có bản mới: nút lưu, chưa tạo lần lưu, form giữ nguyên, hộp thoại xem trước.
 

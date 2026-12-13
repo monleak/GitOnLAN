@@ -973,3 +973,127 @@ fn stop_sending_drops_a_tracked_folder_and_can_restore_a_file() {
     assert!(matches!(err, AppError::StopCovered(_)), "{err:?}");
     let _ = crate::util::remove_dir_force(&root);
 }
+
+#[test]
+fn project_picker_stays_inside_the_project_and_stops_many() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("picker", &git);
+    let project = root.join("project");
+    fs::create_dir_all(project.join("src").join("Form")).unwrap();
+    fs::create_dir_all(project.join("bin").join("Debug")).unwrap();
+    fs::create_dir_all(project.join(".gitonlan")).unwrap();
+    fs::write(
+        project.join("src").join("Form").join("DonHang.cs"),
+        "class DonHang {}\r\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("bin").join("Debug").join("out.txt"),
+        "built\r\n",
+    )
+    .unwrap();
+    fs::write(project.join(".gitonlan").join("config.json"), "{}\r\n").unwrap();
+    fs::write(project.join(".gitignore"), "# keep\r\n").unwrap();
+    fs::write(root.join("outside-note.txt"), "nope\r\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    project::ensure_repo(&ctx).unwrap();
+
+    let listed = working_files::list_children(&ctx, "").unwrap();
+    let names: Vec<_> = listed
+        .iter()
+        .map(|node| node.name.to_lowercase())
+        .collect::<Vec<_>>();
+    assert!(names.contains(&"src".to_string()), "{names:?}");
+    assert!(names.contains(&"bin".to_string()), "{names:?}");
+    assert!(
+        !names
+            .iter()
+            .any(|name| name == ".git" || name == ".gitonlan"),
+        "{names:?}"
+    );
+    let gitignore = listed
+        .iter()
+        .find(|node| node.name == ".gitignore")
+        .unwrap();
+    assert!(gitignore.protected);
+    let first_file = listed.iter().position(|node| !node.directory);
+    let last_dir = listed.iter().rposition(|node| node.directory);
+    assert!(last_dir.unwrap() < first_file.unwrap(), "{names:?}");
+
+    let src = working_files::list_children(&ctx, "src").unwrap();
+    assert!(
+        src.iter()
+            .any(|node| node.path == "src/Form" && node.directory)
+    );
+    let found = working_files::search_project(&ctx, "donhang").unwrap();
+    assert_eq!(
+        found.nodes.len(),
+        1,
+        "{:?}",
+        found
+            .nodes
+            .iter()
+            .map(|node| &node.path)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(found.nodes[0].path, "src/Form/DonHang.cs");
+    assert!(
+        working_files::search_project(&ctx, "outside-note")
+            .unwrap()
+            .nodes
+            .is_empty()
+    );
+    assert!(
+        working_files::search_project(&ctx, "gitonlan")
+            .unwrap()
+            .nodes
+            .is_empty()
+    );
+    let err = working_files::list_children(&ctx, "..").unwrap_err();
+    assert!(matches!(err, AppError::StopOutside), "{err:?}");
+
+    working_files::stop_paths(
+        &ctx,
+        &[
+            "bin".into(),
+            "bin/Debug".into(),
+            "src/Form/DonHang.cs".into(),
+        ],
+    )
+    .unwrap();
+    let ignore = fs::read_to_string(project.join(".gitignore")).unwrap();
+    assert!(ignore.contains("/bin/"), "{ignore}");
+    assert!(ignore.contains("/src/Form/DonHang.cs"), "{ignore}");
+    assert!(!ignore.to_lowercase().contains("debug"), "{ignore}");
+    assert!(project.join("bin").join("Debug").join("out.txt").is_file());
+    let rules = working_files::ignored_rules(&ctx).unwrap();
+    assert!(
+        rules
+            .iter()
+            .any(|node| node.path == "bin" && node.directory)
+    );
+    assert!(
+        rules
+            .iter()
+            .any(|node| node.path == "src/Form/DonHang.cs" && !node.directory)
+    );
+    let bin = working_files::list_children(&ctx, "")
+        .unwrap()
+        .into_iter()
+        .find(|node| node.name == "bin")
+        .unwrap();
+    assert!(bin.ignored && bin.own_rule);
+
+    working_files::restore_paths(&ctx, &["bin".into(), "src/Form/DonHang.cs".into()]).unwrap();
+    let ignore = fs::read_to_string(project.join(".gitignore")).unwrap();
+    assert!(!ignore.contains("/bin/"), "{ignore}");
+    assert!(!ignore.contains("DonHang"), "{ignore}");
+    assert!(
+        project
+            .join("src")
+            .join("Form")
+            .join("DonHang.cs")
+            .is_file()
+    );
+    let _ = crate::util::remove_dir_force(&root);
+}

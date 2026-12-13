@@ -469,23 +469,29 @@ pub fn set_local_only(session: State<'_, Session>, path: String, on: bool) {
 }
 
 #[tauri::command]
-pub fn pick_project_file(session: State<'_, Session>, title: String) -> Result<String, CmdError> {
-    pick_inside(&session, &title, false)
+pub async fn project_children(
+    session: State<'_, Session>,
+    path: String,
+) -> Result<Vec<working_files::ProjectNode>, CmdError> {
+    let session = session.inner().clone();
+    block(move || Ok(working_files::list_children(&session.ctx, &path)?)).await
 }
 
 #[tauri::command]
-pub fn pick_project_folder(session: State<'_, Session>, title: String) -> Result<String, CmdError> {
-    pick_inside(&session, &title, true)
+pub async fn project_search(
+    session: State<'_, Session>,
+    query: String,
+) -> Result<working_files::ProjectLookup, CmdError> {
+    let session = session.inner().clone();
+    block(move || Ok(working_files::search_project(&session.ctx, &query)?)).await
 }
 
-fn pick_inside(session: &Session, title: &str, folder: bool) -> Result<String, CmdError> {
-    let Some(project) = session.ctx.project_path() else {
-        return Err(AppError::Message("project".into()).into());
-    };
-    let Some(path) = shell::pick_project_path(&project, folder, title) else {
-        return Ok(String::new());
-    };
-    Ok(working_files::relative_project(&session.ctx, &path)?)
+#[tauri::command]
+pub async fn ignored_rules(
+    session: State<'_, Session>,
+) -> Result<Vec<working_files::ProjectNode>, CmdError> {
+    let session = session.inner().clone();
+    block(move || Ok(working_files::ignored_rules(&session.ctx)?)).await
 }
 
 #[tauri::command]
@@ -505,6 +511,31 @@ pub async fn send_path_again(session: State<'_, Session>, path: String) -> Resul
     block(move || {
         let _busy = mark_busy(&session.ctx);
         working_files::send_path_again(&session.ctx, &path)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stop_paths(session: State<'_, Session>, paths: Vec<String>) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::stop_paths(&session.ctx, &paths)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restore_paths(
+    session: State<'_, Session>,
+    paths: Vec<String>,
+) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::restore_paths(&session.ctx, &paths)?;
         Ok(())
     })
     .await

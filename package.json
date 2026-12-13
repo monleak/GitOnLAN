@@ -8,7 +8,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2"
+    "@tauri-apps/api": "^2",
+    "lucide": "^1.91.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",

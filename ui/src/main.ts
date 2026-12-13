@@ -1,11 +1,16 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import * as api from "./api";
-import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, PullSource, ShareRow, Snapshot, WorkFile } from "./api";
+import type { AttachSession, Choice, ConflictFile, DiffView, Outcome, Preview, PreviewFile, ProjectNode, PullSource, ShareRow, Snapshot, WorkFile } from "./api";
 import { clearCode, codeLines, flushCode, mountCode } from "./codeview";
+import { brandIcon, captionIcon, flagCn, flagGb, flagVi, glyph, type Glyph } from "./icons";
 
 type Tab = "changes" | "history" | "shares";
-type Notice = { text: string; action: string } | null;
+type Tone = "ok" | "info" | "warn" | "bad";
+type NoticeAction = "" | "conflicts" | "rename" | "pull" | "shares";
+type Msg = { key: string; args: string[] };
+type Pin = { id: string; text: string; action: NoticeAction; tone: Tone; icon: Glyph };
+type ToastItem = { id: number; parts: Msg[]; action: NoticeAction; tone: Tone; icon: Glyph; timer: number };
 
 const ui = {
   tab: "changes" as Tab,
@@ -20,7 +25,8 @@ const ui = {
   split: 0.33,
   busy: false,
   foot: "",
-  notice: null as Notice,
+  toasts: [] as ToastItem[],
+  dismissed: new Set<string>(),
   promptHandled: false,
   renameAsked: new Set<string>(),
   snap: null as Snapshot | null,
@@ -120,18 +126,6 @@ function langMark(code: string) {
   if (code === "zh-CN") return "中";
   if (code === "en") return "EN";
   return "VI";
-}
-
-function flagVi() {
-  return `<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ffcd00" points="15,4.4 16.29,8.22 20.33,8.27 17.09,10.68 18.29,14.53 15,12.2 11.71,14.53 12.91,10.68 9.67,8.27 13.71,8.22"/></svg>`;
-}
-
-function flagCn() {
-  return `<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#de2910"/><g fill="#ffde00"><polygon points="5,2 5.68,4.07 7.85,4.07 6.09,5.36 6.76,7.43 5,6.15 3.24,7.43 3.91,5.36 2.15,4.07 4.32,4.07"/><polygon points="9.14,2.51 9.6,1.96 9.25,1.34 9.91,1.61 10.39,1.08 10.34,1.79 11,2.09 10.3,2.26 10.22,2.97 9.84,2.37"/><polygon points="11.01,4.14 11.65,3.81 11.56,3.1 12.07,3.61 12.72,3.3 12.4,3.94 12.88,4.47 12.18,4.36 11.83,4.99 11.71,4.28"/><polygon points="11.04,6.73 11.75,6.69 11.96,6 12.22,6.67 12.94,6.66 12.38,7.11 12.62,7.79 12.01,7.4 11.44,7.83 11.62,7.14"/><polygon points="9.22,8.38 9.89,8.61 10.35,8.06 10.33,8.78 11,9.05 10.31,9.25 10.26,9.96 9.86,9.37 9.16,9.55 9.6,8.98"/></g></svg>`;
-}
-
-function flagGb() {
-  return `<svg viewBox="0 0 60 30" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l60 30M60 0L0 30"/><path stroke="#c8102e" stroke-width="4" d="M0 0l60 30M60 0L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg>`;
 }
 
 function statusText(status: string) {
@@ -243,26 +237,70 @@ function shareRows(snap: Snapshot): ListedShare[] {
   });
 }
 
-function banner(snap: Snapshot): Notice {
-  if (!snap.gitPresent) return { text: s()["err.no_git"], action: "" };
-  if (snap.repo.conflict) return { text: fmt(s()["status.merge_incomplete"], [String(snap.repo.conflictCount)]), action: "conflicts" };
-  if (snap.repo.foreign) return { text: s()["status.foreign"], action: "" };
-  if (snap.repo.missingMain) return { text: fmt(s()["status.no_main"], [snap.repo.branch]), action: "rename" };
-  if (ui.notice) return ui.notice;
-  if (snap.repo.hasCommit && !snap.author.trim()) return { text: s()["status.need_author"], action: "" };
-  if (snap.repo.detached) return { text: s()["status.detached"], action: "" };
-  if (snap.repo.hasCommit && snap.repo.branch && snap.repo.branch !== "main") return { text: fmt(s()["status.on_branch"], [snap.repo.branch]), action: "" };
-  if (snap.repo.hasCommit && snap.shares.length === 0) return { text: s()["status.no_share"], action: "shares" };
-  if (snap.incoming && snap.incoming > 0) {
-    const text = snap.incomingAuthor
-      ? fmt(s()["status.incoming_of"], [String(snap.incoming), snap.incomingAuthor])
-      : fmt(s()["status.incoming"], [String(snap.incoming)]);
-    return { text, action: "pull" };
+function pins(snap: Snapshot): Pin[] {
+  const all = collectPins(snap);
+  const live = new Set(all.map((pin) => pin.id));
+  for (const id of ui.dismissed) if (!live.has(id)) ui.dismissed.delete(id);
+  return all.filter((pin) => !ui.dismissed.has(pin.id));
+}
+
+function collectPins(snap: Snapshot): Pin[] {
+  const out: Pin[] = [];
+  if (!snap.gitPresent) out.push({ id: "no-git", text: s()["err.no_git"], action: "", tone: "bad", icon: "alert" });
+  if (snap.repo.conflict) {
+    out.push({
+      id: `conflict:${snap.repo.conflict}:${snap.repo.conflictCount}`,
+      text: fmt(s()["status.merge_incomplete"], [String(snap.repo.conflictCount)]),
+      action: "conflicts",
+      tone: "bad",
+      icon: "merge",
+    });
   }
-  const empty = snap.rows.find((row) => row.relation === "empty");
-  if (empty) return { text: fmt(s()["status.empty_share"], [empty.host]), action: "shares" };
-  if (snap.probed && !snap.reachedAny && snap.shares.length > 0) return { text: s()["status.no_probe"], action: "shares" };
-  return null;
+  if (snap.repo.foreign) out.push({ id: "foreign", text: s()["status.foreign"], action: "", tone: "bad", icon: "alert" });
+  if (snap.repo.missingMain) {
+    out.push({
+      id: `no-main:${snap.repo.branch}`,
+      text: fmt(s()["status.no_main"], [snap.repo.branch]),
+      action: "rename",
+      tone: "warn",
+      icon: "branch",
+    });
+  }
+  if (snap.repo.detached) out.push({ id: "detached", text: s()["status.detached"], action: "", tone: "warn", icon: "branch" });
+  if (snap.repo.hasCommit && !snap.author.trim()) out.push({ id: "author", text: s()["status.need_author"], action: "", tone: "warn", icon: "user" });
+  if (snap.repo.hasCommit && !snap.repo.detached && !snap.repo.missingMain && snap.repo.branch && snap.repo.branch !== "main") {
+    out.push({
+      id: `branch:${snap.repo.branch}`,
+      text: fmt(s()["status.on_branch"], [snap.repo.branch]),
+      action: "",
+      tone: "info",
+      icon: "branch",
+    });
+  }
+  if (snap.repo.hasCommit && snap.shares.length === 0) out.push({ id: "no-share", text: s()["status.no_share"], action: "shares", tone: "info", icon: "drive" });
+  if (snap.incoming && snap.incoming > 0) {
+    out.push({
+      id: `incoming:${snap.incoming}:${snap.incomingAuthor}`,
+      text: snap.incomingAuthor
+        ? fmt(s()["status.incoming_of"], [String(snap.incoming), snap.incomingAuthor])
+        : fmt(s()["status.incoming"], [String(snap.incoming)]),
+      action: "pull",
+      tone: "info",
+      icon: "down",
+    });
+  }
+  for (const row of snap.rows) {
+    if (row.relation !== "empty") continue;
+    out.push({
+      id: `empty:${row.url}`,
+      text: fmt(s()["status.empty_share"], [row.host]),
+      action: "shares",
+      tone: "warn",
+      icon: "drive",
+    });
+  }
+  if (snap.probed && !snap.reachedAny && snap.shares.length > 0) out.push({ id: "no-probe", text: s()["status.no_probe"], action: "shares", tone: "warn", icon: "alert" });
+  return out;
 }
 
 function footLine(snap: Snapshot) {
@@ -300,6 +338,7 @@ function paint() {
     if (node) node.scrollTop = top;
   });
   watchTitlePath();
+  syncToasts();
 }
 
 function build() {
@@ -313,10 +352,10 @@ function build() {
 function rail(snap: Snapshot) {
   const node = el("aside", "rail");
   const mark = el("div", "mark");
-  mark.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="white" d="M5 19c7.2.4 13.2-6.2 14.2-14.2C12.2 5.2 6 10.6 5 19z"/><path d="M8.2 15.2c2-1 4.4-3.4 5.8-6" fill="none" stroke="white" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+  mark.innerHTML = brandIcon();
   node.append(mark);
   if (snap.repo.hasCommit) {
-    node.append(nav("changes", iconFile(), s()["tab.changes"]), nav("history", iconClock(), s()["tab.history"]), nav("shares", iconDrive(), s()["tab.shares"]));
+    node.append(nav("changes", glyph("file"), s()["tab.changes"]), nav("history", glyph("history"), s()["tab.history"]), nav("shares", glyph("drive"), s()["tab.shares"]));
   }
   node.append(el("div", "grow"));
   const lang = el("button", "langbtn", langMark(snap.language));
@@ -338,8 +377,8 @@ function nav(tab: Tab, icon: string, label: string) {
 function workspace(snap: Snapshot) {
   const node = el("div", "workspace");
   node.append(header(snap));
-  const note = banner(snap);
-  if (note?.text) node.append(bannerBar(note));
+  const notes = pins(snap);
+  if (notes.length) node.append(bannerStack(notes));
   const stage = el("div", "stage");
   stage.append(snap.repo.hasCommit ? mainView(snap) : welcome(snap));
   node.append(stage, el("footer", "foot", footLine(snap)));
@@ -455,23 +494,130 @@ function winButton(id: string, label: string, icon: "min" | "max" | "restore" | 
   return button;
 }
 
-function captionIcon(icon: "min" | "max" | "restore" | "close") {
-  const svg = `<svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true">`;
-  if (icon === "min") return `${svg}<path d="M1.2 10.2h9.6" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>`;
-  if (icon === "max") return `${svg}<rect x="1.2" y="1.2" width="9.6" height="9.6" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>`;
-  if (icon === "restore") return `${svg}<rect x="4.15" y="1.1" width="6.75" height="6.75" fill="none" stroke="currentColor" stroke-width="1.15"/><rect class="front" x="1.1" y="4.15" width="6.75" height="6.75" stroke="currentColor" stroke-width="1.15"/></svg>`;
-  return `${svg}<path d="M2.2 2.2l7.6 7.6M9.8 2.2 2.2 9.8" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>`;
+function bannerStack(notes: Pin[]) {
+  const stack = el("div", "banners");
+  for (const note of notes) {
+    stack.append(noteBar("banner", note.text, note.tone, note.icon, note.action, () => { void bannerAct(note.action); }, () => {
+      ui.dismissed.add(note.id);
+      render();
+    }));
+  }
+  return stack;
 }
 
-function bannerBar(note: { text: string; action: string }) {
-  const node = el("div", "banner");
-  node.append(el("span", "", note.text));
-  const label = note.action === "conflicts" ? s()["status.handle_conflicts"]
-    : note.action === "rename" ? s()["status.rename_main"]
-    : note.action === "pull" ? s()["status.view_new"]
-    : note.action === "shares" ? s()["status.view_shares"] : "";
-  const icon: Glyph = note.action === "conflicts" ? "merge" : note.action === "rename" ? "pencil" : note.action === "pull" ? "down" : "drive";
-  if (label) node.append(button("btn", label, () => { void bannerAct(note.action); }, false, icon));
+function actionLabel(action: NoticeAction) {
+  if (action === "conflicts") return s()["status.handle_conflicts"];
+  if (action === "rename") return s()["status.rename_main"];
+  if (action === "pull") return s()["status.view_new"];
+  if (action === "shares") return s()["status.view_shares"];
+  return "";
+}
+
+function actionIcon(action: NoticeAction): Glyph {
+  if (action === "conflicts") return "merge";
+  if (action === "rename") return "pencil";
+  if (action === "pull") return "down";
+  return "drive";
+}
+
+function noteBar(className: string, text: string, tone: Tone, icon: Glyph, action: NoticeAction, onAction: () => void, onClose: () => void) {
+  const node = el("div", `${className} tone-${tone}`);
+  const mark = el("span", "ico");
+  mark.innerHTML = glyph(icon);
+  node.append(mark, el("span", "msg", text));
+  const label = actionLabel(action);
+  if (label) {
+    const act = button("btn", label, onAction, false, actionIcon(action));
+    act.dataset.act = action;
+    node.append(act);
+  }
+  node.append(dismissBtn(s()["common.close"], onClose));
+  return node;
+}
+
+function dismissBtn(label: string, on: () => void) {
+  const node = el("button", "note-x");
+  node.type = "button";
+  node.title = label;
+  node.setAttribute("aria-label", label);
+  node.innerHTML = glyph("x");
+  node.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    on();
+  });
+  return node;
+}
+
+let toastSeq = 0;
+
+function toast(parts: Msg[], tone: Tone, icon: Glyph, action: NoticeAction = "") {
+  while (ui.toasts.length >= 4) {
+    const old = ui.toasts.shift();
+    if (old) window.clearTimeout(old.timer);
+  }
+  const item: ToastItem = { id: ++toastSeq, parts, tone, icon, action, timer: 0 };
+  ui.toasts.push(item);
+  armToast(item, action ? 9000 : 6000);
+  syncToasts();
+}
+
+function armToast(item: ToastItem, ms: number) {
+  window.clearTimeout(item.timer);
+  item.timer = window.setTimeout(() => dismissToast(item.id), ms);
+}
+
+function dismissToast(id: number) {
+  const index = ui.toasts.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  window.clearTimeout(ui.toasts[index].timer);
+  ui.toasts.splice(index, 1);
+  syncToasts();
+}
+
+function clearNotices() {
+  for (const item of ui.toasts) window.clearTimeout(item.timer);
+  ui.toasts = [];
+  ui.dismissed.clear();
+  syncToasts();
+}
+
+function msgText(parts: Msg[]) {
+  return parts.map((part) => fmt(s()[part.key] || part.key, part.args)).join(" ");
+}
+
+function syncToasts() {
+  const host = document.getElementById("toasts");
+  if (!host) return;
+  const wanted = new Set(ui.toasts.map((item) => String(item.id)));
+  host.querySelectorAll<HTMLElement>("[data-toast]").forEach((node) => {
+    if (!node.dataset.toast || !wanted.has(node.dataset.toast)) node.remove();
+  });
+  for (const item of ui.toasts) {
+    const node = host.querySelector<HTMLElement>(`[data-toast="${item.id}"]`);
+    if (node) fillToast(node, item);
+    else host.append(toastNode(item));
+  }
+}
+
+function fillToast(node: HTMLElement, item: ToastItem) {
+  const text = msgText(item.parts);
+  const msg = node.querySelector(".msg");
+  if (msg && msg.textContent !== text) msg.textContent = text;
+  const action = node.querySelector<HTMLButtonElement>("[data-act]");
+  const label = actionLabel(item.action);
+  const lbl = action?.querySelector(".lbl");
+  if (lbl && label && lbl.textContent !== label) lbl.textContent = label;
+}
+
+function toastNode(item: ToastItem) {
+  const node = noteBar("toast", msgText(item.parts), item.tone, item.icon, item.action, () => {
+    dismissToast(item.id);
+    void bannerAct(item.action);
+  }, () => dismissToast(item.id));
+  node.dataset.toast = String(item.id);
+  node.addEventListener("mouseenter", () => window.clearTimeout(item.timer));
+  node.addEventListener("mouseleave", () => { if (ui.toasts.includes(item)) armToast(item, 4000); });
   return node;
 }
 
@@ -1036,8 +1182,6 @@ function actionCard(title: string, help: string, icon: Glyph, on: () => void) {
   return node;
 }
 
-type Glyph = "folder" | "plus" | "minus" | "refresh" | "down" | "up" | "lock" | "unlock" | "alert" | "branch" | "check" | "x" | "user" | "link" | "search" | "info" | "clock" | "pencil" | "merge" | "switch" | "drive" | "save" | "skip" | "monitor" | "undo" | "more";
-
 function caption(text: string, required = false) {
   const node = el("span", "cap", text);
   if (!required) return node;
@@ -1045,38 +1189,6 @@ function caption(text: string, required = false) {
   mark.setAttribute("aria-hidden", "true");
   node.append(mark);
   return node;
-}
-
-function glyph(name: Glyph) {
-  const paths: Record<Glyph, string> = {
-    folder: `<path d="M3.5 8.2V7A1.5 1.5 0 0 1 5 5.5h3.8l1.8 1.8H19A1.5 1.5 0 0 1 20.5 8.8v8.7A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5z"/>`,
-    plus: `<circle cx="12" cy="12" r="7.5"/><path d="M12 8.5v7M8.5 12h7"/>`,
-    minus: `<circle cx="12" cy="12" r="7.5"/><path d="M8.5 12h7"/>`,
-    refresh: `<path d="M19.5 12a7.5 7.5 0 1 1-2-5.1"/><path d="M19.5 4.5V9H15"/>`,
-    down: `<path d="M12 4.5v10"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>`,
-    up: `<path d="M12 19.5V9.5"/><path d="m7.5 13 4.5-4.5 4.5 4.5"/><path d="M5 4.5h14"/>`,
-    lock: `<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`,
-    unlock: `<rect x="5.5" y="10.5" width="13" height="9" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 7.4-2"/>`,
-    alert: `<path d="m12 4.2-8.2 14.8h16.4z"/><path d="M12 9.5v4.5"/><path d="M12 16.8h.01"/>`,
-    branch: `<circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="8" r="2.2"/><path d="M6.5 8.2v7.6M8.7 6h4.2A2.6 2.6 0 0 1 15.5 8.6"/>`,
-    check: `<path d="m4.8 12.4 5 5 9.4-11"/>`,
-    x: `<path d="M6 6l12 12M18 6 6 18"/>`,
-    user: `<circle cx="12" cy="8" r="3.2"/><path d="M5.5 19.2c1.3-3.1 3.5-4.6 6.5-4.6s5.2 1.5 6.5 4.6"/>`,
-    link: `<path d="M9.5 14.5H8a3.5 3.5 0 1 1 0-7h2"/><path d="M14.5 9.5H16a3.5 3.5 0 1 1 0 7h-2"/><path d="M8.5 12h7"/>`,
-    search: `<circle cx="11" cy="11" r="6"/><path d="m15.8 15.8 4.2 4.2"/>`,
-    info: `<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>`,
-    clock: `<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l2.5 1.5"/>`,
-    pencil: `<path d="m13.5 6.2 4.3 4.3L8.2 20H4v-4.2z"/><path d="m12.2 7.5 4.3 4.3"/>`,
-    merge: `<circle cx="7" cy="5.5" r="2.1"/><circle cx="7" cy="18.5" r="2.1"/><circle cx="17" cy="18.5" r="2.1"/><path d="M7 7.6v8.8M17 16.4V12a5 5 0 0 0-5-5H9.2"/>`,
-    switch: `<path d="M4.5 12h13"/><path d="m13 7.5 5 4.5-5 4.5"/>`,
-    drive: `<rect x="3.5" y="5" width="17" height="5.5" rx="1"/><rect x="3.5" y="13.5" width="17" height="5.5" rx="1"/><path d="M7 7.8h.01M7 16.3h.01"/>`,
-    save: `<path d="M5 4.5h10.5L19.5 8.5V19.5H5z"/><path d="M8 4.5V9h6.5"/><path d="M8 19.5v-5.5h8V19.5"/>`,
-    skip: `<path d="M6 6v12"/><path d="m10 6 8 6-8 6z"/>`,
-    monitor: `<rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M8 19.5h8M12 15.5v4"/>`,
-    undo: `<path d="M3.5 7.5v6h6"/><path d="M4.2 13A8 8 0 1 0 6.2 6.2"/>`,
-    more: `<circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/>`,
-  };
-  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
 }
 
 function chipIcon(name: Glyph) {
@@ -1132,16 +1244,6 @@ function setBtnText(node: HTMLButtonElement, text: string, icon?: Glyph) {
   if (holder) holder.innerHTML = glyph(icon);
 }
 
-function iconFile() {
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg>`;
-}
-function iconClock() {
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`;
-}
-function iconDrive() {
-  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v4H4zM4 13h16v4H4zM7 9h.01M7 15h.01"/></svg>`;
-}
-
 async function showTab(tab: Tab) {
   ui.tab = tab;
   if (tab !== "changes" || !ui.diffKey.startsWith("work:")) {
@@ -1162,8 +1264,10 @@ async function loadSnap(load: () => Promise<Snapshot> = () => api.snapshot()) {
 
 async function take(next: Snapshot, serial?: number) {
   if (serial != null && serial !== snapSerial) return;
-  if (ui.snap?.projectPath !== next.projectPath) ui.picked.clear();
-  else {
+  if (ui.snap?.projectPath !== next.projectPath) {
+    ui.picked.clear();
+    clearNotices();
+  } else {
     for (const url of [...ui.picked]) {
       if (!next.shares.includes(url)) ui.picked.delete(url);
     }
@@ -1263,19 +1367,16 @@ async function doSend() {
     commitRefresh = false;
   }
   if (!result.committed) {
-    ui.notice = { text: s()["status.hold_for_pull"], action: result.needPull ? "pull" : "" };
-    render();
+    toast([{ key: "status.hold_for_pull", args: [] }], "warn", "down", result.needPull ? "pull" : "");
     if (result.needPull) await choosePull();
     return;
   }
   if (result.branch === "main") {
-    ui.notice = { text: s()["status.saved_local"], action: "shares" };
-    render();
+    toast([{ key: "status.saved_local", args: [] }], "ok", "check", "shares");
     void refreshProbe().catch(() => undefined);
     return;
   }
-  ui.notice = { text: fmt(s()["form.save_branch"], [result.branch]), action: "" };
-  render();
+  toast([{ key: "form.save_branch", args: [result.branch] }], "ok", "save");
 }
 
 function showCommitted() {
@@ -1320,8 +1421,7 @@ async function doPush(urls: string[]) {
 async function choosePull() {
   const sources = await runBusy(s()["shares.checking"], () => api.pullSources());
   if (!sources.length) {
-    ui.notice = { text: s()["status.up_to_date"], action: "" };
-    render();
+    toast([{ key: "status.up_to_date", args: [] }], "ok", "check");
     return;
   }
   let url = sources.find((item) => item.suggested)?.url || sources[0].url;
@@ -1379,17 +1479,41 @@ function showPush(result: { needPull: boolean; outcomes: Outcome[] }, dirty: boo
   const ok = result.outcomes.filter((item) => item.kind === "pushed").length;
   const total = result.outcomes.length;
   const locked = result.outcomes.find((item) => item.kind === "locked");
-  let text = fmt(s()["status.pushed"], [String(ok), String(total)]);
-  let action = "";
+  const parts: Msg[] = [];
+  let action: NoticeAction = "";
+  let tone: Tone = "ok";
+  let icon: Glyph = "up";
   if (result.needPull) {
-    text = s()["status.saved_need_pull"];
+    parts.push({ key: "status.saved_need_pull", args: [] });
     action = "pull";
-  } else if (locked) text = fmt(s()["status.pushed_locked"], [String(ok), String(total), locked.host, locked.machine]);
-  else if (dirty) text = s()["status.push_skips_dirty"];
-  else if (!total) text = s()["welcome.none_received"];
+    tone = "warn";
+    icon = "down";
+  } else if (locked) {
+    parts.push({ key: "status.pushed_locked", args: [String(ok), String(total), locked.host, locked.machine] });
+    tone = "warn";
+    icon = "lock";
+  } else if (dirty) {
+    parts.push({ key: "status.push_skips_dirty", args: [] });
+    tone = "info";
+    icon = "info";
+  } else if (!total) {
+    parts.push({ key: "welcome.none_received", args: [] });
+    tone = "warn";
+    icon = "alert";
+  } else {
+    parts.push({ key: "status.pushed", args: [String(ok), String(total)] });
+    icon = ok < total ? "alert" : "up";
+    tone = ok < total ? "warn" : "ok";
+  }
   const skipped = result.outcomes.filter((item) => item.kind === "unreachable").map((item) => item.host);
-  if (skipped.length) text = `${text} ${fmt(s()["welcome.skipped"], [skipped.join(", ")])}`;
-  ui.notice = { text, action };
+  if (skipped.length) {
+    parts.push({ key: "welcome.skipped", args: [skipped.join(", ")] });
+    if (tone === "ok") {
+      tone = "warn";
+      icon = "alert";
+    }
+  }
+  toast(parts, tone, icon, action);
 }
 
 async function refreshProbe() {
@@ -1400,7 +1524,6 @@ async function refreshProbe() {
   try {
     const serial = ++snapSerial;
     const next = await api.probe();
-    ui.notice = ui.notice?.action === "shares" && ui.notice.text === s()["status.no_probe"] ? null : ui.notice;
     await take(next, serial);
   } finally {
     if (!ui.busy) ui.foot = "";
@@ -1537,43 +1660,283 @@ async function createFirst() {
 }
 
 async function stopDialog() {
-  const choice = await modal(false, (dialog, close) => {
+  await modal(false, (dialog, close) => {
+    dialog.classList.add("picker");
+    let mode: "stop" | "again" = "stop";
+    let applying = false;
+    let focusPath = "";
+    let searchSerial = 0;
+    let searchTimer = 0;
+    let search: api.ProjectLookup | null = null;
+    let searchFailed = "";
+    const selected = new Set<string>();
+    const open = new Set<string>();
+    const cache = new Map<string, ProjectNode[]>();
+    const loading = new Set<string>();
+    const failed = new Map<string, string>();
+    let rules: ProjectNode[] | null = null;
+    let rulesLoading = false;
+    let rulesFailed = "";
+
     dialog.append(title(s()["changes.stop.title"]));
     const body = el("div", "body");
-    body.append(el("p", "", s()["changes.stop.explain"]));
-    const field = el("label", "field");
-    field.append(caption(s()["changes.col.path"], true));
+    const explainText = el("p", "", s()["changes.stop.explain"]);
+    const modes = el("div", "seg");
+    const stopMode = button("seg-btn on", s()["changes.stop.do"], () => setMode("stop"));
+    const againMode = button("seg-btn", s()["changes.stop.again"], () => setMode("again"));
+    modes.append(stopMode, againMode);
+    const searchField = el("label", "field stop-search");
     const input = document.createElement("input");
-    input.placeholder = "bin";
-    field.append(input);
-    const picks = el("div", "pick-row");
-    const take = (run: () => Promise<string>) => {
-      void run().then((value) => {
-        if (value) input.value = value;
-      }).catch((err) => { void showError(err); });
-    };
-    picks.append(
-      button("btn", s()["changes.stop.pick_file"], () => take(() => api.pickProjectFile(s()["changes.stop.pick_file"])), false, "folder"),
-      button("btn", s()["changes.stop.pick_folder"], () => take(() => api.pickProjectFolder(s()["changes.stop.pick_folder"])), false, "folder"),
-    );
-    body.append(field, picks);
+    input.type = "search";
+    input.placeholder = s()["changes.stop.search"];
+    input.spellcheck = false;
+    input.addEventListener("input", () => {
+      window.clearTimeout(searchTimer);
+      const text = input.value.trim();
+      searchTimer = window.setTimeout(() => { void runSearch(text); }, 180);
+    });
+    searchField.append(input);
+    const tree = el("div", "tree");
+    const count = el("p", "note", "");
+    count.hidden = true;
+    body.append(explainText, modes, searchField, tree, count);
+
+    const removeBtn = button("btn", s()["changes.stop.do"], () => { void apply(); }, true, "minus");
+    const againBtn = button("btn", s()["changes.stop.again"], () => { void apply(); }, true, "undo");
+    againBtn.hidden = true;
     const cancelBtn = button("btn", s()["common.cancel"], () => close("cancel"), false, "x");
-    dialog.append(body, dialogFooter([
-      button("btn", s()["changes.stop.again"], () => close(input.value.trim() ? `again:${input.value.trim()}` : "empty"), false, "undo"),
-      button("btn", s()["changes.stop.do"], () => close(input.value.trim() ? `stop:${input.value.trim()}` : "empty"), false, "minus"),
-      cancelBtn,
-    ]));
+    dialog.append(body, dialogFooter([removeBtn, againBtn, cancelBtn]));
     focusLater(cancelBtn);
+    paintTree();
+
+    function setMode(next: "stop" | "again") {
+      if (mode === next || applying) return;
+      mode = next;
+      selected.clear();
+      stopMode.classList.toggle("on", mode === "stop");
+      againMode.classList.toggle("on", mode === "again");
+      explainText.textContent = s()[mode === "stop" ? "changes.stop.explain" : "changes.stop.explain_again"];
+      searchField.hidden = mode !== "stop";
+      paintTree();
+      paintFoot();
+    }
+
+    function covered(path: string) {
+      for (const item of selected) if (underPath(item, path)) return true;
+      return false;
+    }
+
+    function toggle(node: ProjectNode, on: boolean) {
+      focusPath = node.path;
+      if (on) {
+        if (mode === "stop") {
+          for (const item of [...selected]) if (underPath(node.path, item)) selected.delete(item);
+        }
+        selected.add(node.path);
+      } else selected.delete(node.path);
+      paintTree();
+      paintFoot();
+    }
+
+    function paintFoot() {
+      removeBtn.hidden = mode !== "stop";
+      againBtn.hidden = mode !== "again";
+      const action = mode === "stop" ? removeBtn : againBtn;
+      action.disabled = selected.size === 0 || applying;
+      cancelBtn.disabled = applying;
+      count.hidden = selected.size === 0;
+      count.textContent = fmt(s()["changes.stop.count"], [String(selected.size)]);
+    }
+
+    function paintTree() {
+      const top = tree.scrollTop;
+      tree.replaceChildren();
+      const query = input.value.trim();
+      if (mode === "again") paintAgain();
+      else if (query) paintSearch();
+      else paintBranch("", 0);
+      tree.scrollTop = top;
+      if (focusPath) {
+        const row = Array.from(tree.querySelectorAll<HTMLElement>(".tree-row")).find((item) => item.dataset.path === focusPath);
+        row?.querySelector("input")?.focus();
+        focusPath = "";
+      }
+      paintFoot();
+    }
+
+    function paintBranch(parent: string, depth: number) {
+      if (loading.has(parent) && !cache.has(parent)) {
+        tree.append(treeNote(s()["changes.stop.loading"], depth));
+        return;
+      }
+      if (failed.has(parent) && !cache.has(parent)) {
+        tree.append(treeNote(failed.get(parent) || "", depth));
+        return;
+      }
+      const nodes = cache.get(parent);
+      if (!nodes) {
+        tree.append(treeNote(s()["changes.stop.loading"], depth));
+        void ensure(parent);
+        return;
+      }
+      if (!nodes.length && depth === 0) {
+        tree.append(el("div", "empty", s()["changes.stop.empty"]));
+        return;
+      }
+      for (const node of nodes) {
+        tree.append(treeRow(node, depth, node.name, true));
+        if (node.directory && open.has(node.path)) paintBranch(node.path, depth + 1);
+      }
+    }
+
+    function paintSearch() {
+      if (!search && !searchFailed) {
+        tree.append(el("div", "empty", s()["changes.stop.loading"]));
+        return;
+      }
+      if (searchFailed) {
+        tree.append(el("div", "empty", searchFailed));
+        return;
+      }
+      const nodes = search?.nodes ?? [];
+      if (!nodes.length) {
+        tree.append(el("div", "empty", s()["changes.stop.none"]));
+        return;
+      }
+      for (const node of nodes) tree.append(treeRow(node, 0, node.directory ? `${node.path}/` : node.path, false));
+      if (search?.truncated) tree.append(el("div", "tree-note", s()["changes.stop.more"]));
+    }
+
+    function paintAgain() {
+      if (rulesFailed && !rules) {
+        tree.append(el("div", "empty", rulesFailed));
+        return;
+      }
+      if (!rules) {
+        tree.append(el("div", "empty", s()["changes.stop.loading"]));
+        void ensureRules();
+        return;
+      }
+      if (!rules.length) {
+        tree.append(el("div", "empty", s()["changes.stop.again_empty"]));
+        return;
+      }
+      for (const node of rules) tree.append(treeRow(node, 0, node.directory ? `${node.path}/` : node.path, false));
+    }
+
+    function treeNote(text: string, depth: number) {
+      const note = el("div", "tree-note", text);
+      note.style.paddingLeft = `${28 + depth * 16}px`;
+      return note;
+    }
+
+    function treeRow(node: ProjectNode, depth: number, label: string, branch: boolean) {
+      const row = el("div", "tree-row");
+      row.dataset.path = node.path;
+      row.style.paddingLeft = `${8 + depth * 16}px`;
+      row.title = node.path;
+      if (branch && node.directory) {
+        const opened = open.has(node.path);
+        const twist = el("button", opened ? "tree-twist open" : "tree-twist");
+        twist.type = "button";
+        twist.tabIndex = -1;
+        twist.setAttribute("aria-label", node.path);
+        twist.innerHTML = glyph("chevron");
+        twist.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (opened) open.delete(node.path);
+          else open.add(node.path);
+          paintTree();
+        });
+        row.append(twist);
+      } else row.append(el("span", "tree-gap"));
+      const check = el("label", "check");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      const locked = applying || (mode === "stop" && (node.ignored || node.protected || covered(node.path)));
+      box.disabled = locked;
+      box.checked = mode === "stop" && (node.ignored || node.protected) ? false : selected.has(node.path) || (mode === "stop" && covered(node.path));
+      box.addEventListener("change", () => toggle(node, box.checked));
+      const name = el("span", "path", label);
+      name.title = node.path;
+      check.append(box, name);
+      row.append(check);
+      if (mode === "stop" && node.ignored) row.append(el("span", "tag wait", s()["changes.stop.skipped"]));
+      return row;
+    }
+
+    async function ensure(path: string) {
+      if (cache.has(path) || loading.has(path)) return;
+      loading.add(path);
+      try {
+        cache.set(path, await api.projectChildren(path));
+        failed.delete(path);
+      } catch (err) {
+        failed.set(path, explain(err).text);
+      } finally {
+        loading.delete(path);
+        if (mode === "stop" && !input.value.trim()) paintTree();
+      }
+    }
+
+    async function ensureRules() {
+      if (rules || rulesLoading) return;
+      rulesLoading = true;
+      try {
+        rules = await api.ignoredRules();
+        rulesFailed = "";
+      } catch (err) {
+        rulesFailed = explain(err).text;
+      } finally {
+        rulesLoading = false;
+      }
+      if (mode === "again") paintTree();
+    }
+
+    async function runSearch(text: string) {
+      const serial = ++searchSerial;
+      if (!text) {
+        search = null;
+        searchFailed = "";
+        if (mode === "stop") paintTree();
+        return;
+      }
+      search = null;
+      searchFailed = "";
+      if (mode === "stop") paintTree();
+      try {
+        const found = await api.projectSearch(text);
+        if (serial !== searchSerial) return;
+        search = found;
+      } catch (err) {
+        if (serial !== searchSerial) return;
+        searchFailed = explain(err).text;
+      }
+      if (serial === searchSerial && mode === "stop") paintTree();
+    }
+
+    async function apply() {
+      const paths = [...selected];
+      if (!paths.length || applying) return;
+      applying = true;
+      paintTree();
+      try {
+        if (mode === "stop") await runBusy(s()["changes.stop.do"], () => api.stopPaths(paths));
+        else await runBusy(s()["changes.stop.again"], () => api.restorePaths(paths));
+        await loadSnap();
+        close("done");
+      } catch (err) {
+        applying = false;
+        paintTree();
+        await showError(err);
+      }
+    }
   });
-  if (choice === "cancel") return;
-  if (choice === "empty") {
-    await alert(s()["err.stop_missing"]);
-    return;
-  }
-  const path = choice.slice(choice.indexOf(":") + 1);
-  if (choice.startsWith("again:")) await api.sendPathAgain(path);
-  else await api.stopSending(path);
-  await loadSnap();
+}
+
+function underPath(parent: string, child: string) {
+  return child.toLowerCase().startsWith(`${parent.toLowerCase()}/`);
 }
 
 async function fileMenu(x: number, y: number, file: WorkFile) {
@@ -1675,7 +2038,7 @@ async function openPath(path: string) {
     await alert(s()["welcome.missing"]);
     return;
   }
-  ui.notice = null;
+  clearNotices();
   ui.history = [];
   ui.commit = "";
   ui.file = "";
@@ -2300,8 +2663,7 @@ function countAttach(session: AttachSession): string[] {
 
 async function pullDialog(preview: Preview | null) {
   if (!preview) {
-    ui.notice = { text: s()["status.up_to_date"], action: "" };
-    render();
+    toast([{ key: "status.up_to_date", args: [] }], "ok", "check");
     return;
   }
   let currentPreview = preview;
@@ -2350,8 +2712,7 @@ async function pullDialog(preview: Preview | null) {
     try {
       const result = await runBusy(fmt(s()["foot.pulling"], [currentPreview.host]), () => api.applyPull());
       await loadSnap();
-      if (result.paused) ui.notice = { text: s()["status.handle_conflicts"], action: "conflicts" };
-      else showPush(result, false);
+      if (!result.paused) showPush(result, false);
       render();
       return;
     } catch (err) {

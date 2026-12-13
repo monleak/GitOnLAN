@@ -217,10 +217,27 @@ export const openProject = (path: string) => invoke<OpenResult>("open_project", 
 export const renameMain = () => invoke<void>("rename_main");
 export const workDiff = (path: string, status: string) => invoke<DiffView>("work_diff", { path, status });
 export const setLocalOnly = (path: string, on: boolean) => invoke<void>("set_local_only", { path, on });
-export const pickProjectFile = (title: string) => invoke<string>("pick_project_file", { title });
-export const pickProjectFolder = (title: string) => invoke<string>("pick_project_folder", { title });
+export interface ProjectNode {
+  name: string;
+  path: string;
+  directory: boolean;
+  ignored: boolean;
+  ownRule: boolean;
+  protected: boolean;
+}
+
+export interface ProjectLookup {
+  nodes: ProjectNode[];
+  truncated: boolean;
+}
+
+export const projectChildren = (path: string) => invoke<ProjectNode[]>("project_children", { path });
+export const projectSearch = (query: string) => invoke<ProjectLookup>("project_search", { query });
+export const ignoredRules = () => invoke<ProjectNode[]>("ignored_rules");
 export const stopSending = (path: string) => invoke<void>("stop_sending", { path });
 export const sendPathAgain = (path: string) => invoke<void>("send_path_again", { path });
+export const stopPaths = (paths: string[]) => invoke<void>("stop_paths", { paths });
+export const restorePaths = (paths: string[]) => invoke<void>("restore_paths", { paths });
 export const discardFile = (path: string) => invoke<void>("discard_file", { path });
 export const sendCommit = (kind: string, summary: string, part: string, changed: string, reason: string) =>
   invoke<SendResult>("send_commit", { kind, summary, part, changed, reason });
