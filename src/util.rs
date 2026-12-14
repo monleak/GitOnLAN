@@ -376,14 +376,6 @@ pub fn move_tree_file(src: &Path, dest: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn copy_file_to(src: &Path, dest: &Path) -> io::Result<()> {
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::copy(src, dest)?;
-    Ok(())
-}
-
 pub fn aside_path(paths: &AppPaths, rel: &str) -> PathBuf {
     let mut dest = aside_slot(paths, &stamp_now(), rel);
     if dest.exists() {

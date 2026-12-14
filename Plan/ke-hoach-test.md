@@ -365,7 +365,7 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 
 - **Pri / lớp / test:** P0 · Service · Chưa
 - **Cho:** File đã theo dõi đang sửa. File mới chưa lưu. Người dùng xác nhận.
-- **Kỳ vọng:** Bản đang có, nếu còn, vào data\bo-qua rồi về đúng HEAD. File mới chuyển vào data\bo-qua, không xoá hẳn. Nút mặc định và Esc là Huỷ.
+- **Kỳ vọng:** File đã theo dõi về đúng HEAD. File mới xoá khỏi thư mục chương trình. Nút mặc định và Esc là Huỷ.
 
 #### L9. Tên file đặc biệt và mã cũ
 

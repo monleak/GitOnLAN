@@ -1,4 +1,4 @@
-# GitOnLAN — Phân tích thiết kế giao diện
+﻿# GitOnLAN — Phân tích thiết kế giao diện
 
 Cách xếp cửa sổ cho đúng [PHAN-TICH-CHUC-NANG.md](PHAN-TICH-CHUC-NANG.md). Cách gọi Git nằm ở [PHAN-TICH-KY-THUAT.md](PHAN-TICH-KY-THUAT.md). File này chọn bố cục, từng màn, chữ trên màn, và kiểu nhìn của trang Tauri.
 
@@ -38,7 +38,7 @@ Về luồng:
 - Số commit chờ lấy và chưa đẩy luôn nằm trên cửa sổ, do app tự đọc remote (Visual Studio, GitHub Desktop).
 - Đẩy mà remote có bản mới thì đường chính là lấy về rồi đẩy tiếp (Visual Studio, GitHub Desktop, Anchorpoint).
 - Ghi đè không nằm cạnh nút chính (Visual Studio).
-- Bỏ thay đổi của một file mà không mất hẳn (GitHub Desktop).
+- Hỏi trước khi bỏ thay đổi của một file (GitHub Desktop).
 - Nút gửi nói rõ gửi vào đâu, như Commit to main của GitHub Desktop. Ở đây nút nói rõ gửi với tên ai.
 - Khoá cho thấy ai đang giữ (Anchorpoint).
 
@@ -208,7 +208,7 @@ Chuột phải một file hoặc một thư mục trong cây:
 Chuột phải một file trong kiểu nhìn Đang sửa, hoặc phím menu:
 
 - **Gỡ khỏi bản chung…** Hỏi một lần, cùng câu với trên cây. Nút mặc định là **Huỷ**.
-- **Bỏ thay đổi…** Hỏi một lần. Câu hỏi nói bản đang có sẽ được chép vào `data\bo-qua`. Nút mặc định là **Huỷ**.
+- **Bỏ thay đổi…** Hỏi một lần. Nút mặc định là **Huỷ**.
 
 Dưới danh sách file, hai nút chỉ icon: **Bỏ tất cả thay đổi** và **Gỡ file hoặc thư mục…**. Bỏ tất cả hỏi một lần, cùng câu kiểu bỏ từng file nhưng cho mọi thay đổi chưa lưu. File đang trùng không bị bỏ. Nút mặc định là **Huỷ**.
 
@@ -216,8 +216,8 @@ Chưa có dòng nào: giữa vùng danh sách là câu không có thay đổi. N
 
 Chọn một file thì diff bên phải đổi theo.
 
-- File chữ: một cột, vài dòng ngữ cảnh, dòng mất và dòng thêm. Dòng mất một màu nền, dòng thêm màu nền khác, có dấu `-` và `+` phía trước. Mỗi đoạn có nút icon **Bỏ đoạn này**. Hỏi một lần, cùng câu với bỏ cả file: bản đang có được chép vào `data\bo-qua`. Nút mặc định là **Huỷ**.
-- Đầu diff có nút icon **Bỏ thay đổi…**. File chữ đang đổi: cột **Sau** là ô sửa trực tiếp (không cần bấm **Sửa**), cột **Trước** vẫn hiện trạng thái thêm/xoá. Đã sửa nội dung thì hiện **Ghi file** và **Huỷ**. **Ghi file** ghi vào thư mục chương trình. Ô hẹp không gộp một cột: xếp dọc Trước trên, Sau dưới. File trùng thì vẫn có **Sửa** mở cả ô. File không phải chữ và file đã xoá thì không sửa được.
+- File chữ: một cột, vài dòng ngữ cảnh, dòng mất và dòng thêm. Dòng mất một màu nền, dòng thêm màu nền khác, có dấu `-` và `+` phía trước. Mỗi đoạn có nút icon **Bỏ đoạn này**. Hỏi một lần. Nút mặc định là **Huỷ**.
+- Đầu diff có nút icon **Bỏ thay đổi…**. File chữ đang đổi sửa kiểu VS Code Source Control: ô rộng thì **Trước** (bản cũ, chỉ xem) | mũi tên từng đoạn (trái→phải = bỏ đoạn đó) | **Sau** (bản mới có nền thêm/mất, gõ trực tiếp); bấm dòng ở Trước thì con trỏ Sau nhảy tới dòng tương ứng. Ô hẹp thì một luồng inline: dòng mất hiện đỏ xen kẽ (không sửa), dòng file hiện tại sửa tại chỗ. Đã sửa nội dung thì hiện **Ghi file** và **Huỷ**. **Ghi file** ghi vào thư mục chương trình. File trùng thì vẫn có **Sửa** mở cả ô. File không phải chữ và file đã xoá thì không sửa được.
 - File mới: toàn dòng thêm.
 - File xóa: toàn dòng mất.
 - File không phải chữ: tên file, trạng thái, một câu không xem từng dòng. Không vẽ ảnh.
@@ -301,7 +301,7 @@ Bên phải, từ trên xuống:
 - **Dòng đang xem:** trạng thái và đường dẫn của file đang chọn, đường dẫn bằng JetBrains Mono, dài thì cắt cuối.
 - **Diff** của file đang chọn. Chọn commit thì file đầu được chọn, diff hiện ngay. Commit gộp thì so với bản của máy đã gộp, tức cha thứ nhất.
 
-Diff dùng JetBrains Mono, trong khung bo 12px trên sàn `#f1f5f1`. Ô diff rộng từ 840px thì hai cột: trái là bản trước, phải là bản sau, tiêu đề cột theo ngôn ngữ đang chọn. Dòng ngữ cảnh đứng cùng hàng hai bên. Số dòng cột trái là bản cũ, cột phải là bản mới. Dòng mất chỉ ở cột trước, dòng thêm chỉ ở cột sau. Hai bên lệch số dòng thì phía ngắn chừa hàng trống để đoạn sau vẫn thẳng hàng. Ô hẹp hơn 840px thì một cột. Đang sửa file chữ trên tab Đang sửa thì không gộp một cột: hẹp thì xếp dọc Trước trên và Sau dưới, Sau vẫn là ô sửa. Kéo vạch chia hoặc đổi cỡ cửa sổ thì đổi kiểu theo bề rộng đó; khi đang hai cột, chỉ về một cột (hoặc xếp dọc lúc đang sửa) sau khi ô hẹp hơn 780px, để kéo sát ngưỡng không nhấp nháy. Không hiện dòng máy của Git (`diff --git`, `index`, `---`, `+++`). Mỗi dòng code có số dòng ở rãnh trái, rồi dấu `+` hoặc `-` nếu dòng thêm hoặc mất. Ở một cột, dòng ngữ cảnh chỉ có số dòng của bản mới, dòng mất lấy số dòng của bản cũ. Đoạn nào Git có tên hàm thì một dòng `…` cộng tên đó, nền `#eef1ed`, không có số dòng.
+Diff dùng JetBrains Mono, trong khung bo 12px trên sàn `#f1f5f1`. Ô diff rộng từ 840px thì hai cột: trái là bản trước, phải là bản sau, tiêu đề cột theo ngôn ngữ đang chọn. Dòng ngữ cảnh đứng cùng hàng hai bên. Số dòng cột trái là bản cũ, cột phải là bản mới. Dòng mất chỉ ở cột trước, dòng thêm chỉ ở cột sau. Hai bên lệch số dòng thì phía ngắn chừa hàng trống để đoạn sau vẫn thẳng hàng. Ô hẹp hơn 840px thì một cột. Đang sửa file chữ trên tab Đang sửa: rộng thì Trước | mũi tên bỏ từng đoạn | Sau (tô màu thêm, sửa tại chỗ); hẹp thì inline như VS Code — dòng mất đỏ xen kẽ, dòng hiện tại sửa tại chỗ. Bấm dòng ở Trước (khi hai cột) thì con trỏ Sau nhảy tới dòng bản sau. Kéo vạch chia hoặc đổi cỡ cửa sổ thì đổi kiểu theo bề rộng đó; khi đang hai cột, chỉ về một cột / inline sau khi ô hẹp hơn 780px, để kéo sát ngưỡng không nhấp nháy. Không hiện dòng máy của Git (`diff --git`, `index`, `---`, `+++`). Mỗi dòng code có số dòng ở rãnh trái, rồi dấu `+` hoặc `-` nếu dòng thêm hoặc mất. Ở một cột, dòng ngữ cảnh chỉ có số dòng của bản mới, dòng mất lấy số dòng của bản cũ. Đoạn nào Git có tên hàm thì một dòng `…` cộng tên đó, nền `#eef1ed`, không có số dòng.
 
 Nền dòng thêm `#b7e4c9`, số dòng và dấu `+` là `#085c38`. Nền dòng mất `#f0cfc4`, chữ `#4e332d`. Đoạn chữ thực sự đổi trong một dòng được tô đậm hơn: thêm `#86d0ac`, mất `#e7b4a8`. Token giữ màu của ô diff, kể cả khi nằm trên nền thêm hoặc mất. File mới toàn dòng thêm, số dòng từ 1. File xoá toàn dòng mất. File không phải chữ: tên, trạng thái, một câu không xem từng dòng. Không vẽ ảnh. Diff dài hơn 5.000 dòng thì cắt, dòng cuối nói còn bao nhiêu dòng chưa hiện. Không có dòng chữ thì một câu trong ô diff.
 
@@ -600,7 +600,7 @@ Trang tự vẽ. Không control Win32 cho danh sách, form, hay diff.
 | Danh sách nhánh | Nhánh đang đứng dùng nền `#e8f4ee`. Nút việc nằm trên dòng |
 | Nhóm file sẽ lưu, ba nhóm lúc ghép | Tiêu đề nhóm Space Grotesk, rồi các dòng |
 | File bỏ qua | Dòng có ô chọn. Mẫu file là mono, không dịch |
-| Diff | Khối mono trên sàn `#f1f5f1`, rãnh số dòng. Ô rộng từ 840px thì hai cột trước và sau, hẹp hơn thì một cột; đang sửa file chữ thì hẹp xếp dọc, không gộp một cột. Dòng thêm nền `#b7e4c9`. Dòng mất nền `#f0cfc4`. Token có màu trong ô diff. Đoạn chữ đổi trong dòng được tô đậm hơn |
+| Diff | Khối mono trên sàn `#f1f5f1`, rãnh số dòng. Ô rộng từ 840px thì hai cột trước và sau, hẹp hơn thì một cột; đang sửa file chữ thì rộng Trước\|mũi tên bỏ đoạn\|Sau (tô màu, sửa), hẹp thì inline (dòng mất đỏ xen kẽ). Dòng thêm nền `#b7e4c9`. Dòng mất nền `#f0cfc4`. Token có màu trong ô diff. Đoạn chữ đổi trong dòng được tô đậm hơn |
 | Sẽ ghi, message đầy đủ | Khối chỉ đọc. Message lịch sử dùng Inter, tên file trong đó vẫn mono |
 | Chi tiết lỗi | Khối mono chỉ đọc |
 | Vạch chia | Vạch tóc 1px, kéo bằng chuột |

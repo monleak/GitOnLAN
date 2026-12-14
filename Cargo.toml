@@ -1,6 +1,6 @@
 [package]
 name = "gitonlan"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Git trên ổ chung LAN, một cửa sổ, không máy chủ"
 publish = false

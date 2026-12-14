@@ -39,14 +39,9 @@ pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     let src = project_join(&project, &rel);
     if entry.x == b'?' || entry.y == b'?' {
         if src.exists() {
-            let dest = util::aside_path(&ctx.paths, &rel);
-            util::move_tree_file(&src, &dest)?;
+            std::fs::remove_file(&src)?;
         }
         return Ok(());
-    }
-    if src.exists() {
-        let dest = util::aside_path(&ctx.paths, &rel);
-        util::copy_file_to(&src, &dest)?;
     }
     let output = ctx.git.run(
         GitCall::new(["checkout", "HEAD", "--", &rel])
@@ -60,7 +55,7 @@ pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     }
 }
 
-/// Bỏ mọi thay đổi chưa lưu (trừ file đang trùng). Bản đang có chép vào `data\bo-qua`.
+/// Bỏ mọi thay đổi chưa lưu (trừ file đang trùng).
 pub fn discard_all(ctx: &Ctx) -> Result<(), AppError> {
     git::require_writable(&ctx.git)?;
     let project = ctx
@@ -142,7 +137,7 @@ pub fn write_text(ctx: &Ctx, path: &str, text: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Đưa một hunk của `git diff HEAD` về đúng bản đã lưu. Bản đang có được chép vào `data\bo-qua`.
+/// Đưa một hunk của `git diff HEAD` về đúng bản đã lưu.
 pub fn discard_hunk(ctx: &Ctx, path: &str, index: u32) -> Result<(), AppError> {
     git::require_writable(&ctx.git)?;
     let project = project_of(ctx)?;
@@ -194,10 +189,6 @@ pub fn discard_hunk(ctx: &Ctx, path: &str, index: u32) -> Result<(), AppError> {
     }
     let text = util::decode_source(&original);
     let next = util::reverse_hunk(&text, hunk).map_err(|_| AppError::Hunk)?;
-    if src.is_file() {
-        let dest = util::aside_path(&ctx.paths, &rel);
-        util::copy_file_to(&src, &dest)?;
-    }
     if next.is_empty() && (entry.x == b'?' || entry.y == b'?') {
         if src.exists() {
             std::fs::remove_file(&src)?;

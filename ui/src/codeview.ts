@@ -64,11 +64,16 @@ interface Spec {
   path: string;
   more: string;
   labels: DiffLabels;
-  mode: "" | "one" | "split" | "stack";
+  mode: "" | "one" | "split" | "inline";
   lock: "" | "one";
   hunkLabel: string;
   onHunk?: (index: number) => void;
   edit: CodeEdit | null;
+}
+
+interface FileBuf {
+  lines: string[];
+  ends: boolean;
 }
 
 const specs = new Map<HTMLElement, Spec>();
@@ -91,7 +96,7 @@ export function clearCode(host: HTMLElement) {
     watches.delete(host);
   }
   delete host.dataset.diffMode;
-  host.classList.remove("is-split", "is-stack", "is-edit");
+  host.classList.remove("is-split", "is-stack", "is-edit", "is-inline");
 }
 
 export function flushCode() {
@@ -113,10 +118,10 @@ function paintCode(host: HTMLElement, force: boolean) {
   const spec = specs.get(host);
   if (!spec || !host.isConnected) return;
   const pair = Boolean(spec.edit) || spec.lock !== "one";
-  const wide = pair && (spec.mode === "split" || spec.mode === "stack"
+  const wide = pair && (spec.mode === "split" || spec.mode === "inline"
     ? host.clientWidth >= SPLIT_LEAVE
     : host.clientWidth >= SPLIT_ENTER);
-  const mode = !pair ? "one" : wide ? "split" : spec.edit ? "stack" : "one";
+  const mode = !pair ? "one" : wide ? "split" : spec.edit ? "inline" : "one";
   if (!force && spec.mode === mode) {
     if (spec.edit) syncEdit(host, spec.edit);
     return;
@@ -124,21 +129,36 @@ function paintCode(host: HTMLElement, force: boolean) {
   const top = readTop(host);
   spec.mode = mode;
   host.dataset.diffMode = mode;
-  host.classList.toggle("is-split", mode === "split" || mode === "stack");
-  host.classList.toggle("is-stack", mode === "stack");
+  host.classList.toggle("is-split", mode === "split");
+  host.classList.toggle("is-stack", false);
+  host.classList.toggle("is-inline", mode === "inline");
   host.classList.toggle("is-edit", Boolean(spec.edit));
   const key = host.dataset.scroll || host.dataset.scrollKey || "";
   if (key) host.dataset.scrollKey = key;
-  host.replaceChildren(mode === "one" ? renderCode(spec) : mode === "stack" ? renderStack(spec) : renderSplit(spec));
-  if (mode !== "one") {
+  host.replaceChildren(
+    mode === "one" ? renderCode(spec)
+      : mode === "inline" ? renderInlineEdit(spec)
+        : renderSplit(spec),
+  );
+  if (mode === "split") {
     if (key) delete host.dataset.scroll;
     const before = host.querySelector<HTMLElement>(".code-side.before .side-body");
     const after = host.querySelector<HTMLElement>(".code-side.after .side-body, .code-side.after .side-edit");
+    const gutter = host.querySelector<HTMLElement>(".code-gutter .gutter-body");
     if (before && after) {
       if (key) after.dataset.scroll = key;
       before.scrollTop = top;
       after.scrollTop = top;
-      if (mode === "split") wireSync(before, after);
+      if (gutter) gutter.scrollTop = top;
+      if (spec.edit && gutter) wireSyncMany([before, gutter, after]);
+      else if (!spec.edit) wireSync(before, after);
+    }
+  } else if (mode === "inline") {
+    if (key) delete host.dataset.scroll;
+    const body = host.querySelector<HTMLElement>(".inline-edit");
+    if (body) {
+      if (key) body.dataset.scroll = key;
+      body.scrollTop = top;
     }
   } else if (key) {
     host.dataset.scroll = key;
@@ -153,8 +173,26 @@ function paintCode(host: HTMLElement, force: boolean) {
 
 function syncEdit(host: HTMLElement, edit: CodeEdit) {
   const field = host.querySelector<HTMLTextAreaElement>(".side-edit");
-  if (!field || field === document.activeElement) return;
-  if (field.value !== edit.text) field.value = edit.text;
+  if (field) {
+    if (field === document.activeElement) return;
+    if (field.value !== edit.text) field.value = edit.text;
+    return;
+  }
+  const root = host.querySelector<HTMLElement>(".inline-edit, .codeview.is-edit-split");
+  if (!root || root.contains(document.activeElement)) return;
+  const buf = splitFile(edit.text);
+  const inputs = Array.from(root.querySelectorAll<HTMLInputElement>(".line-edit"));
+  if (!inputs.length) return;
+  let dirty = false;
+  for (const input of inputs) {
+    const line = Number(input.dataset.line);
+    if (!Number.isFinite(line) || line < 0 || line >= buf.lines.length) continue;
+    if (input.value !== buf.lines[line]) {
+      input.value = buf.lines[line];
+      dirty = true;
+    }
+  }
+  void dirty;
 }
 
 function readTop(host: HTMLElement) {
@@ -164,25 +202,34 @@ function readTop(host: HTMLElement) {
     const node = host.querySelector<HTMLElement>(`[data-scroll="${CSS.escape(key)}"]`);
     if (node) return node.scrollTop;
   }
+  const inline = host.querySelector<HTMLElement>(".inline-edit");
+  if (inline) return inline.scrollTop;
   const side = host.querySelector<HTMLElement>(".code-side.after .side-body, .code-side.after .side-edit");
   return side ? side.scrollTop : host.scrollTop;
 }
 
 function wireSync(before: HTMLElement, after: HTMLElement) {
+  wireSyncMany([before, after]);
+}
+
+function wireSyncMany(panes: HTMLElement[]) {
   let lock = false;
-  const link = (from: HTMLElement, to: HTMLElement) => {
+  for (const from of panes) {
     from.addEventListener("scroll", () => {
       if (lock) return;
       lock = true;
-      if (to.scrollTop !== from.scrollTop) to.scrollTop = from.scrollTop;
+      for (const to of panes) {
+        if (to !== from && to.scrollTop !== from.scrollTop) to.scrollTop = from.scrollTop;
+      }
       lock = false;
     });
-  };
-  link(before, after);
-  link(after, before);
-  before.addEventListener("wheel", (event) => {
+  }
+  const head = panes[0];
+  const rest = panes.slice(1);
+  if (!head || !rest.length) return;
+  head.addEventListener("wheel", (event) => {
     if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    after.scrollTop += event.deltaY;
+    for (const to of rest) to.scrollTop += event.deltaY;
     event.preventDefault();
   }, { passive: false });
 }
@@ -216,8 +263,162 @@ function renderSplit(spec: Spec) {
   return renderPair(spec, "codeview split");
 }
 
-function renderStack(spec: Spec) {
-  return renderPair(spec, "codeview split stack");
+function renderInlineEdit(spec: Spec) {
+  const edit = spec.edit;
+  if (!edit) return renderCode(spec);
+  const buf = splitFile(edit.text);
+  if (buf.lines.length > 2000) {
+    const wrap = document.createElement("div");
+    wrap.className = "codeview inline-edit is-plain";
+    wrap.append(sideEdit(spec.labels.after, edit));
+    return wrap;
+  }
+  const view = document.createElement("div");
+  view.className = "codeview inline-edit";
+  view.dataset.scroll = "edit";
+  view.dataset.focus = "edit";
+  const marks = wordMarks(spec.lines);
+  const family = familyOf(spec.path);
+  const ext = extension(spec.path);
+  const dels = delsBeforeNew(spec.lines);
+  const kinds = afterKinds(spec.lines);
+  const emit = () => {
+    const text = joinFile(buf);
+    edit.text = text;
+    edit.onInput(text);
+  };
+  const rebuild = (focusLine: number, caret: number) => {
+    emit();
+    const top = view.scrollTop;
+    const next = renderInlineEdit(spec);
+    view.replaceWith(next);
+    next.scrollTop = top;
+    requestAnimationFrame(() => {
+      const field = next.querySelector<HTMLInputElement>(`input[data-line="${focusLine}"]`);
+      if (!field) return;
+      field.focus();
+      const at = Math.min(caret, field.value.length);
+      field.setSelectionRange(at, at);
+    });
+  };
+
+  for (let index = 0; index < buf.lines.length; index += 1) {
+    const no = index + 1;
+    for (const dead of dels.get(no) ?? []) {
+      appendInlineDel(view, dead.text, dead.index, marks, family, ext);
+    }
+    appendInlineLine(view, buf, index, kinds.get(no) ?? "ctx", emit, rebuild);
+  }
+  for (const dead of dels.get(0) ?? []) {
+    appendInlineDel(view, dead.text, dead.index, marks, family, ext);
+  }
+  if (spec.more) appendHunk(view, spec.more, false, null, "", undefined);
+  return view;
+}
+
+function splitFile(text: string): FileBuf {
+  if (!text) return { lines: [""], ends: false };
+  const ends = text.endsWith("\n");
+  const lines = text.split("\n");
+  if (ends) lines.pop();
+  if (!lines.length) lines.push("");
+  return { lines, ends };
+}
+
+function joinFile(buf: FileBuf) {
+  const body = buf.lines.join("\n");
+  return buf.ends ? `${body}\n` : body;
+}
+
+function delsBeforeNew(lines: CodeLine[]) {
+  const out = new Map<number, Array<{ text: string; index: number }>>();
+  let pending: Array<{ text: string; index: number }> = [];
+  const flush = (no: number) => {
+    if (!pending.length) return;
+    const list = out.get(no) ?? [];
+    list.push(...pending);
+    out.set(no, list);
+    pending = [];
+  };
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.kind === "del") {
+      pending.push({ text: line.text, index });
+      continue;
+    }
+    if (line.kind === "add" || line.kind === "ctx") {
+      flush(line.newNo ?? 0);
+      continue;
+    }
+    if (pending.length) flush(0);
+  }
+  if (pending.length) flush(0);
+  return out;
+}
+
+function afterKinds(lines: CodeLine[]) {
+  const out = new Map<number, string>();
+  for (const line of lines) {
+    if ((line.kind === "add" || line.kind === "ctx") && line.newNo) out.set(line.newNo, line.kind);
+  }
+  return out;
+}
+
+function appendInlineDel(parent: HTMLElement, text: string, index: number, marks: Map<number, Array<[number, number]>>, family: Family, ext: string) {
+  const row = document.createElement("div");
+  row.className = "code-row del inline-del";
+  const ln = document.createElement("span");
+  ln.className = "ln";
+  const sig = document.createElement("span");
+  sig.className = "sig del";
+  sig.textContent = "-";
+  const src = document.createElement("span");
+  src.className = "src";
+  const carry = { v: "none" as Carry };
+  const lexed = lexLine(family, ext, text, carry.v);
+  fillSource(src, text, lexed.toks, marks.get(index) ?? []);
+  row.append(ln, sig, src);
+  parent.append(row);
+}
+
+function appendInlineLine(parent: HTMLElement, buf: FileBuf, index: number, kind: string, emit: () => void, rebuild: (focusLine: number, caret: number) => void) {
+  const row = document.createElement("div");
+  row.className = `code-row ${kind === "add" ? "add" : "ctx"} inline-line`;
+  const ln = document.createElement("span");
+  ln.className = "ln";
+  ln.textContent = String(index + 1);
+  const sig = document.createElement("span");
+  sig.className = `sig ${kind === "add" ? "add" : ""}`;
+  sig.textContent = kind === "add" ? "+" : "";
+  const field = document.createElement("input");
+  field.type = "text";
+  field.className = "src line-edit";
+  field.value = buf.lines[index] ?? "";
+  field.spellcheck = false;
+  field.dataset.line = String(index);
+  field.addEventListener("input", () => {
+    buf.lines[index] = field.value;
+    emit();
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const at = field.selectionStart ?? field.value.length;
+      buf.lines[index] = field.value.slice(0, at);
+      buf.lines.splice(index + 1, 0, field.value.slice(at));
+      rebuild(index + 1, 0);
+      return;
+    }
+    if (event.key === "Backspace" && (field.selectionStart ?? 0) === 0 && (field.selectionEnd ?? 0) === 0 && index > 0) {
+      event.preventDefault();
+      const at = (buf.lines[index - 1] ?? "").length;
+      buf.lines[index - 1] = `${buf.lines[index - 1] ?? ""}${buf.lines[index] ?? ""}`;
+      buf.lines.splice(index, 1);
+      rebuild(index - 1, at);
+    }
+  });
+  row.append(ln, sig, field);
+  parent.append(row);
 }
 
 function renderPair(spec: Spec, className: string) {
@@ -228,9 +429,12 @@ function renderPair(spec: Spec, className: string) {
   const ext = extension(spec.path);
   const rows = bands(spec.lines, spec.more);
   if (spec.edit) {
+    view.classList.add("is-edit-split");
+    const jump = (lineNo: number) => jumpEditLine(view, lineNo);
     view.append(
-      sideStatus("before", spec.labels.before, spec, marks, family, ext),
-      sideEdit(spec.labels.after, spec.edit),
+      sideColumn("before", spec.labels.before, rows, marks, family, ext, "old", "", undefined, jump),
+      sideGutter(rows, spec.hunkLabel, spec.onHunk),
+      sideEditAfter(spec.labels.after, rows, marks, family, ext, spec.edit),
     );
     return view;
   }
@@ -239,34 +443,6 @@ function renderPair(spec: Spec, className: string) {
     sideColumn("after", spec.labels.after, rows, marks, family, ext, "new", spec.hunkLabel, spec.onHunk),
   );
   return view;
-}
-
-function sideStatus(name: string, label: string, spec: Spec, marks: Map<number, Array<[number, number]>>, family: Family, ext: string) {
-  const column = document.createElement("div");
-  column.className = `code-side ${name}`;
-  const cap = document.createElement("div");
-  cap.className = "side-cap";
-  cap.textContent = label;
-  const body = document.createElement("div");
-  body.className = "side-body";
-  column.append(cap, body);
-  const carry = { v: "none" as Carry };
-  for (let index = 0; index < spec.lines.length; index += 1) {
-    const line = spec.lines[index];
-    if (line.kind === "gap") {
-      appendGap(body);
-      carry.v = "none";
-      continue;
-    }
-    if (line.kind === "hunk") {
-      appendHunk(body, line.text, true, line.hunk ?? null, spec.hunkLabel, spec.onHunk);
-      carry.v = "none";
-      continue;
-    }
-    appendCodeRow(body, line, index, marks, family, ext, carry, "one");
-  }
-  if (spec.more) appendHunk(body, spec.more, false, null, "", undefined);
-  return column;
 }
 
 function sideEdit(label: string, edit: CodeEdit) {
@@ -286,7 +462,162 @@ function sideEdit(label: string, edit: CodeEdit) {
   return column;
 }
 
-function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new", hunkLabel: string, onHunk?: (index: number) => void) {
+function sideGutter(rows: Band[], hunkLabel: string, onHunk?: (index: number) => void) {
+  const column = document.createElement("div");
+  column.className = "code-gutter";
+  const cap = document.createElement("div");
+  cap.className = "side-cap gutter-cap";
+  const body = document.createElement("div");
+  body.className = "gutter-body";
+  column.append(cap, body);
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (row.t === "hunk" || row.t === "more") {
+      const cell = document.createElement("div");
+      cell.className = "gutter-row hunk";
+      body.append(cell);
+      continue;
+    }
+    if (row.t === "gap") {
+      const cell = document.createElement("div");
+      cell.className = "gutter-row gap";
+      body.append(cell);
+      continue;
+    }
+    const cell = document.createElement("div");
+    cell.className = "gutter-row pair";
+    const hunk = changeHunk(rows, index);
+    if (onHunk && hunk != null && hunkLabel && isChangeMid(rows, index)) {
+      const btn = document.createElement("span");
+      btn.className = "gutter-arrow";
+      btn.tabIndex = 0;
+      btn.setAttribute("role", "button");
+      btn.title = hunkLabel;
+      btn.setAttribute("aria-label", hunkLabel);
+      btn.innerHTML = glyph("switch");
+      const act = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onHunk(hunk);
+      };
+      btn.addEventListener("click", act);
+      btn.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        act(event);
+      });
+      cell.append(btn);
+    }
+    body.append(cell);
+  }
+  return column;
+}
+
+function isChangePair(row: Band) {
+  return row.t === "pair" && (row.left?.line.kind === "del" || row.right?.line.kind === "add");
+}
+
+function changeStart(rows: Band[], index: number) {
+  let start = index;
+  while (start > 0 && isChangePair(rows[start - 1])) start -= 1;
+  return start;
+}
+
+function changeSpan(rows: Band[], start: number) {
+  let count = 0;
+  while (start + count < rows.length && isChangePair(rows[start + count])) count += 1;
+  return count;
+}
+
+function isChangeMid(rows: Band[], index: number) {
+  if (!isChangePair(rows[index])) return false;
+  const start = changeStart(rows, index);
+  const span = changeSpan(rows, start);
+  if (!span) return false;
+  return index === start + Math.floor((span - 1) / 2);
+}
+
+function changeHunk(rows: Band[], index: number) {
+  for (let look = index; look >= 0; look -= 1) {
+    const row = rows[look];
+    if (row.t === "hunk" && row.hunk != null) return row.hunk;
+  }
+  return null;
+}
+
+function sideEditAfter(label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, edit: CodeEdit) {
+  const column = document.createElement("div");
+  column.className = "code-side after";
+  const cap = document.createElement("div");
+  cap.className = "side-cap";
+  cap.textContent = label;
+  const body = document.createElement("div");
+  body.className = "side-body";
+  body.dataset.scroll = "edit";
+  body.dataset.focus = "edit";
+  column.append(cap, body);
+  const buf = splitFile(edit.text);
+  const emit = () => {
+    const text = joinFile(buf);
+    edit.text = text;
+    edit.onInput(text);
+  };
+  const carry = { v: "none" as Carry };
+  for (const row of rows) {
+    if (row.t === "hunk") {
+      appendHunk(body, row.text, true, null, "", undefined);
+      carry.v = "none";
+      continue;
+    }
+    if (row.t === "more") {
+      appendHunk(body, row.text, false, null, "", undefined);
+      carry.v = "none";
+      continue;
+    }
+    if (row.t === "gap") {
+      appendGap(body);
+      carry.v = "none";
+      continue;
+    }
+    const slot = row.right;
+    if (!slot) {
+      appendPad(body);
+      continue;
+    }
+    const lineIndex = slot.line.newNo ? slot.line.newNo - 1 : -1;
+    const text = lineIndex >= 0 && lineIndex < buf.lines.length ? buf.lines[lineIndex] : slot.line.text;
+    appendEditAfterRow(body, slot.line, slot.index, text, lineIndex, marks, family, ext, carry, (value) => {
+      if (lineIndex < 0) return;
+      buf.lines[lineIndex] = value;
+      emit();
+    });
+  }
+  return column;
+}
+
+function appendEditAfterRow(parent: HTMLElement, line: CodeLine, _index: number, text: string, lineIndex: number, _marks: Map<number, Array<[number, number]>>, family: Family, ext: string, carry: { v: Carry }, onChange: (value: string) => void) {
+  const row = document.createElement("div");
+  row.className = `code-row ${line.kind}`;
+  const ln = document.createElement("span");
+  ln.className = "ln";
+  ln.textContent = line.newNo ? String(line.newNo) : "";
+  const sig = document.createElement("span");
+  sig.className = `sig ${line.kind}`;
+  sig.textContent = line.kind === "add" ? "+" : "";
+  const field = document.createElement("input");
+  field.type = "text";
+  field.className = "src line-edit";
+  field.value = text;
+  field.spellcheck = false;
+  if (line.newNo) field.dataset.newno = String(line.newNo);
+  if (lineIndex >= 0) field.dataset.line = String(lineIndex);
+  field.addEventListener("input", () => onChange(field.value));
+  const lexed = lexLine(family, ext, text, carry.v);
+  carry.v = lexed.carry;
+  row.append(ln, sig, field);
+  parent.append(row);
+}
+
+function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new", hunkLabel: string, onHunk?: (index: number) => void, onJump?: (lineNo: number) => void) {
   const column = document.createElement("div");
   column.className = `code-side ${name}`;
   const cap = document.createElement("div");
@@ -296,7 +627,9 @@ function sideColumn(name: string, label: string, rows: Band[], marks: Map<number
   body.className = "side-body";
   column.append(cap, body);
   const carry = { v: "none" as Carry };
-  for (const row of rows) {
+  const targets = onJump ? afterTargets(rows) : null;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
     if (row.t === "hunk") {
       appendHunk(body, row.text, true, row.hunk, hunkLabel, onHunk);
       carry.v = "none";
@@ -313,13 +646,70 @@ function sideColumn(name: string, label: string, rows: Band[], marks: Map<number
       continue;
     }
     const slot = side === "old" ? row.left : row.right;
+    const jumpTo = targets ? targets[index] : null;
+    const go = onJump && jumpTo ? () => onJump(jumpTo) : undefined;
     if (!slot) {
-      appendPad(body);
+      appendPad(body, go);
       continue;
     }
-    appendCodeRow(body, slot.line, slot.index, marks, family, ext, carry, side);
+    appendCodeRow(body, slot.line, slot.index, marks, family, ext, carry, side, go);
   }
   return column;
+}
+
+function afterTargets(rows: Band[]) {
+  const out: Array<number | null> = rows.map(() => null);
+  let last = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (row.t !== "pair") continue;
+    const no = row.right?.line.newNo ?? (row.left?.line.kind !== "del" ? row.left?.line.newNo ?? null : null);
+    if (no) {
+      out[index] = no;
+      last = no;
+      continue;
+    }
+    let next: number | null = null;
+    for (let look = index + 1; look < rows.length; look += 1) {
+      const later = rows[look];
+      if (later.t !== "pair") continue;
+      next = later.right?.line.newNo ?? (later.left?.line.kind !== "del" ? later.left?.line.newNo ?? null : null);
+      if (next) break;
+    }
+    out[index] = next ?? (last > 0 ? last : 1);
+  }
+  return out;
+}
+
+function jumpEditLine(host: HTMLElement, lineNo: number) {
+  const input = host.querySelector<HTMLInputElement>(`.line-edit[data-newno="${lineNo}"]`);
+  if (input) {
+    input.focus();
+    input.scrollIntoView({ block: "center", inline: "nearest" });
+    const at = input.value.length;
+    input.setSelectionRange(at, at);
+    return;
+  }
+  const field = host.querySelector<HTMLTextAreaElement>(".side-edit");
+  if (!field || lineNo < 1) return;
+  const text = field.value;
+  let pos = 0;
+  let line = 1;
+  while (line < lineNo && pos < text.length) {
+    const at = text.indexOf("\n", pos);
+    if (at < 0) {
+      pos = text.length;
+      break;
+    }
+    pos = at + 1;
+    line += 1;
+  }
+  field.focus();
+  field.setSelectionRange(pos, pos);
+  const style = getComputedStyle(field);
+  const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+  const pad = Number.parseFloat(style.paddingTop) || 0;
+  field.scrollTop = Math.max(0, pad + (lineNo - 1) * lineHeight - field.clientHeight / 3);
 }
 
 function bands(lines: CodeLine[], more: string) {
@@ -362,7 +752,7 @@ function bands(lines: CodeLine[], more: string) {
   return out;
 }
 
-function appendCodeRow(parent: HTMLElement, line: CodeLine, index: number, marks: Map<number, Array<[number, number]>>, family: Family, ext: string, carry: { v: Carry }, side: "old" | "new" | "one") {
+function appendCodeRow(parent: HTMLElement, line: CodeLine, index: number, marks: Map<number, Array<[number, number]>>, family: Family, ext: string, carry: { v: Carry }, side: "old" | "new" | "one", onJump?: () => void) {
   const row = document.createElement("div");
   row.className = `code-row ${line.kind}`;
   const ln = document.createElement("span");
@@ -377,10 +767,11 @@ function appendCodeRow(parent: HTMLElement, line: CodeLine, index: number, marks
   carry.v = lexed.carry;
   fillSource(src, line.text, lexed.toks, marks.get(index) ?? []);
   row.append(ln, sig, src);
+  if (onJump) wireJump(row, onJump);
   parent.append(row);
 }
 
-function appendPad(parent: HTMLElement) {
+function appendPad(parent: HTMLElement, onJump?: () => void) {
   const row = document.createElement("div");
   row.className = "code-row pad";
   for (const name of ["ln", "sig", "src"]) {
@@ -388,7 +779,17 @@ function appendPad(parent: HTMLElement) {
     span.className = name;
     row.append(span);
   }
+  if (onJump) wireJump(row, onJump);
   parent.append(row);
+}
+
+function wireJump(row: HTMLElement, onJump: () => void) {
+  row.classList.add("is-jump");
+  row.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement | null)?.closest("button")) return;
+    event.preventDefault();
+    onJump();
+  });
 }
 
 function appendHunk(parent: HTMLElement, text: string, mark: boolean, hunk: number | null, hunkLabel: string, onHunk?: (index: number) => void) {

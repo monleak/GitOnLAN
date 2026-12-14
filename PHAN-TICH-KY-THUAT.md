@@ -226,7 +226,7 @@ Cùng với `core.autocrlf=false`, file chữ xuống dòng theo kiểu Windows 
 
 Thư mục đã có sẵn một trong hai file, thường do Visual Studio tạo, thì app không ghi đè và không xoá dòng nào. App chỉ thêm vào cuối file các dòng còn thiếu: với `.gitignore` là các mục còn chọn, với `.gitattributes` là dòng ở trên. So từng dòng sau khi bỏ khoảng trắng hai đầu, trùng đúng chữ mới tính là đã có. File chưa kết thúc bằng dấu xuống dòng thì thêm dấu đó trước. Không thiếu dòng nào thì không ghi file.
 
-File chuyển vào `data\bo-qua` nằm trong `data\bo-qua\<thời điểm>\`, giữ nguyên đường dẫn tương đối. Dùng cho ghép, lấy về, và bỏ thay đổi.
+File chuyển vào `data\bo-qua` nằm trong `data\bo-qua\<thời điểm>\`, giữ nguyên đường dẫn tương đối. Dùng cho ghép và lấy về.
 
 **File đang bị chương trình khác giữ.** Visual Studio, hoặc chính chương trình đang chạy thử, có thể đang mở một file mà app sắp đổi. Git gặp file như vậy giữa chừng thì dừng, khi một phần thư mục đã đổi. Nên trước khi ghi, app mở thử từng file sắp đổi hoặc sắp xoá mà đang có trên đĩa: `CreateFileW` với `OPEN_EXISTING`, quyền `GENERIC_WRITE | DELETE`, chia sẻ đủ đọc, ghi, và xoá, rồi đóng ngay. Lỗi `ERROR_SHARING_VIOLATION` hoặc `ERROR_LOCK_VIOLATION` là file đang bị giữ. Có file như vậy thì dừng khi chưa đổi gì, lỗi trả về kèm danh sách đường dẫn.
 
@@ -391,10 +391,10 @@ Mỗi lần cửa sổ được kích hoạt lại, app cũng đọc lại `git 
 
 Bỏ thay đổi của một file:
 
-- File sửa hoặc xoá: chép bản đang có, nếu còn, vào `data\bo-qua`. Rồi `git checkout HEAD -- <đường dẫn>`.
-- File mới chưa có trong lịch sử: chuyển vào `data\bo-qua`.
+- File sửa hoặc xoá: `git checkout HEAD -- <đường dẫn>`.
+- File mới chưa có trong lịch sử: xoá khỏi thư mục chương trình.
 
-Bỏ một đoạn: chép file vào `data\bo-qua`, rồi đảo đúng một hunk của `git diff -U3 HEAD -- <đường dẫn>` trên file trong thư mục. Sửa trên tab thì ghi thẳng nội dung vào file đó.
+Bỏ một đoạn: đảo đúng một hunk của `git diff -U3 HEAD -- <đường dẫn>` trên file trong thư mục. Sửa trên tab thì ghi thẳng nội dung vào file đó.
 
 ### Gửi hằng ngày
 

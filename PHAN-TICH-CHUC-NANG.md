@@ -183,9 +183,9 @@ Với từng file, người dùng làm được:
 
 - **Gỡ khỏi bản chung.** Dùng khi muốn lần lưu tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc chọn nhiều file và thư mục bằng ô chọn ở nút **Gỡ file hoặc thư mục…**. Hộp thoại chỉ hiện thư mục chương trình. `.gitignore` và `.gitattributes` không gỡ được.
 - **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
-- **Sửa trên cột Sau.** File chữ trên tab Đang sửa sửa trực tiếp ở cột Sau, cột Trước vẫn hiện chỗ đã thêm hoặc xoá. Ghi thì ghi vào thư mục chương trình. File trùng vẫn mở ô sửa riêng khi cần.
-- **Bỏ đoạn.** Đưa một đoạn trong diff về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`.
-- **Bỏ thay đổi.** Đưa cả file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
+- **Sửa kiểu VS Code.** File chữ trên tab Đang sửa: rộng thì Trước (chỉ xem) | mũi tên bỏ từng đoạn | Sau (tô màu thay đổi, sửa tại chỗ); hẹp thì inline — dòng mất đỏ xen kẽ, dòng hiện tại sửa tại chỗ. Bấm dòng ở Trước (khi hai cột) thì con trỏ nhảy tới dòng tương ứng trên ô Sau. Ghi thì ghi vào thư mục chương trình. File trùng vẫn mở ô sửa riêng khi cần.
+- **Bỏ đoạn.** Đưa một đoạn trong diff về đúng bản của lần lưu gần nhất, sau khi xác nhận.
+- **Bỏ thay đổi.** Đưa cả file về đúng bản của lần lưu gần nhất, sau khi xác nhận. File mới chưa lưu thì xoá khỏi thư mục chương trình.
 - **Bỏ tất cả thay đổi.** Cùng cách với bỏ từng file, áp cho mọi file đang sửa (trừ file đang trùng). Hỏi một lần.
 
 Trước khi đổi file trong thư mục chương trình, app kiểm các file sắp đổi. Việc này áp cho bỏ thay đổi, lấy bản về, và ghép. File nào đang bị chương trình khác giữ, như Visual Studio hoặc chính chương trình đang chạy thử, thì app dừng khi chưa đổi gì và nêu tên file. Người dùng đóng chương trình đó rồi làm lại.
