@@ -657,6 +657,7 @@ button.group {
   display: flex;
   padding: 0;
 }
+.codeview.split.stack { flex-direction: column; }
 .code-side {
   flex: 1 1 0;
   min-width: 0;
@@ -665,10 +666,32 @@ button.group {
   flex-direction: column;
   overflow: hidden;
 }
+.codeview.split.stack .code-side { flex: 1 1 0; min-height: 120px; }
 .code-side.before { border-right: 1px solid var(--line); }
+.codeview.split.stack .code-side.before {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
 .side-body { flex: 1; min-width: 0; min-height: 0; padding-bottom: 12px; }
 .code-side.before .side-body { overflow-x: auto; overflow-y: hidden; }
+.codeview.split.stack .code-side.before .side-body,
+.code-scroll.is-edit .code-side.before .side-body { overflow: auto; }
 .code-side.after .side-body { overflow: auto; }
+.side-edit {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  resize: none;
+  padding: 6px 16px 12px;
+  background: var(--stage);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  tab-size: 4;
+  color: var(--ink);
+}
 .side-cap {
   flex: none;
   height: 28px;

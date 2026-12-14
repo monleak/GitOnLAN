@@ -183,7 +183,7 @@ Với từng file, người dùng làm được:
 
 - **Gỡ khỏi bản chung.** Dùng khi muốn lần lưu tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc chọn nhiều file và thư mục bằng ô chọn ở nút **Gỡ file hoặc thư mục…**. Hộp thoại chỉ hiện thư mục chương trình. `.gitignore` và `.gitattributes` không gỡ được.
 - **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
-- **Sửa.** File chữ mở ngay trên tab Đang sửa. Ghi thì ghi vào thư mục chương trình.
+- **Sửa trên cột Sau.** File chữ trên tab Đang sửa sửa trực tiếp ở cột Sau, cột Trước vẫn hiện chỗ đã thêm hoặc xoá. Ghi thì ghi vào thư mục chương trình. File trùng vẫn mở ô sửa riêng khi cần.
 - **Bỏ đoạn.** Đưa một đoạn trong diff về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`.
 - **Bỏ thay đổi.** Đưa cả file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
 - **Bỏ tất cả thay đổi.** Cùng cách với bỏ từng file, áp cho mọi file đang sửa (trừ file đang trùng). Hỏi một lần.

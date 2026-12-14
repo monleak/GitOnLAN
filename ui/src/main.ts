@@ -58,6 +58,8 @@ const ui = {
   conflictGate: null as number | null,
   editing: false,
   editText: "",
+  editBase: "",
+  editPath: "",
   layers: 0,
   maximized: false,
   update: false,
@@ -825,10 +827,7 @@ function fileList(snap: Snapshot, listed = changeFiles(snap)) {
       selected: ui.file,
       scope: "changes",
       onPick: (file) => {
-        if (ui.file !== file.path) {
-          ui.editing = false;
-          ui.editText = "";
-        }
+        if (ui.file !== file.path) clearEdit();
         ui.file = file.path;
         ui.diff = null;
         ui.diffKey = "";
@@ -1038,9 +1037,52 @@ function diffPane(title: string, status: string, snap: Snapshot) {
   scroll.dataset.scroll = "diff";
   const labels = conflict ? conflictLabels() : undefined;
   const canHunk = Boolean(title) && !conflict && !snap.repo.foreign && (!ui.busy || ui.conflictGate != null);
-  fillDiff(scroll, title, ui.diff, labels, conflict && ui.diff?.missing ? "one" : "", canHunk ? (index) => { void guard(() => dropHunk(title, index)); } : undefined);
+  const inline = canInlineEdit(title, status, snap, Boolean(conflict));
+  fillDiff(
+    scroll,
+    title,
+    ui.diff,
+    labels,
+    conflict && ui.diff?.missing ? "one" : "",
+    canHunk ? (index) => { void guard(() => dropHunk(title, index)); } : undefined,
+    inline && ui.editPath === title
+      ? {
+          text: ui.editText,
+          onInput: (text) => {
+            const was = ui.editText !== ui.editBase;
+            ui.editText = text;
+            if (was !== (ui.editText !== ui.editBase)) paintEditActions();
+          },
+        }
+      : null,
+  );
+  if (inline && title && ui.editPath !== title) void guard(() => loadEditText(title));
   pane.append(scroll);
   return pane;
+}
+
+function canInlineEdit(path: string, status: string, snap: Snapshot, conflict: boolean) {
+  if (!path || conflict || snap.repo.foreign || ui.filesLoading) return false;
+  if (ui.busy && ui.conflictGate == null) return false;
+  if (status === "deleted") return false;
+  if (ui.diff?.binary) return false;
+  return true;
+}
+
+function editDirty() {
+  return Boolean(ui.editPath) && ui.editPath === ui.file && ui.editText !== ui.editBase;
+}
+
+function paintEditActions() {
+  const actions = document.querySelector<HTMLElement>(".code-head .head-actions");
+  if (!actions || ui.editing) return;
+  const snap = ui.snap;
+  if (!snap) return;
+  const path = ui.file;
+  const status = changeFiles(snap).find((item) => item.path === path)?.status || "";
+  const conflict = ui.conflicts.some((item) => item.path === path);
+  const next = codeHeadActions(path, status, snap, conflict);
+  actions.replaceWith(next);
 }
 
 function codeHead(path: string, status: string, snap?: Snapshot, conflict = false) {
@@ -1050,25 +1092,41 @@ function codeHead(path: string, status: string, snap?: Snapshot, conflict = fals
   name.title = path;
   head.append(name);
   if (!snap) return head;
+  head.append(codeHeadActions(path, status, snap, conflict));
+  return head;
+}
+
+function codeHeadActions(path: string, status: string, snap: Snapshot, conflict: boolean) {
   const actions = el("div", "head-actions");
   const held = ui.busy && ui.conflictGate == null;
   const binary = Boolean(ui.diff?.binary);
   const deleted = status === "deleted" && !conflict;
   const canEdit = !snap.repo.foreign && !binary && !deleted && !held && !ui.filesLoading;
   const canDiscard = !snap.repo.foreign && !conflict && !held && !ui.filesLoading && Boolean(path);
+  const inline = canInlineEdit(path, status, snap, conflict);
+  const dirtyEdit = inline && editDirty();
   if (ui.editing) {
     actions.append(
       iconBtn(s()["changes.edit.save"], "check", () => { void guard(saveEdit); }, !canEdit),
-      iconBtn(s()["common.cancel"], "x", () => { ui.editing = false; ui.editText = ""; render(); }, false),
+      iconBtn(s()["common.cancel"], "x", () => { clearEdit(); render(); }, false),
+    );
+  } else if (dirtyEdit) {
+    if (!conflict) {
+      actions.append(iconBtn(s()["changes.menu.discard"], "undo", () => { void guard(() => discardOne(path)); }, !canDiscard));
+    }
+    actions.append(
+      iconBtn(s()["changes.edit.save"], "check", () => { void guard(saveEdit); }, !canEdit),
+      iconBtn(s()["common.cancel"], "x", () => { ui.editText = ui.editBase; render(); }, false),
     );
   } else {
     if (!conflict) {
       actions.append(iconBtn(s()["changes.menu.discard"], "undo", () => { void guard(() => discardOne(path)); }, !canDiscard));
     }
-    actions.append(iconBtn(s()["changes.edit"], "pencil", () => { void guard(beginEdit); }, !canEdit));
+    if (conflict) {
+      actions.append(iconBtn(s()["changes.edit"], "pencil", () => { void guard(beginEdit); }, !canEdit));
+    }
   }
-  head.append(actions);
-  return head;
+  return actions;
 }
 
 function conflictLabels() {
@@ -1098,7 +1156,7 @@ function resolveBar(file: ConflictFile) {
   return wrap;
 }
 
-function fillDiff(host: HTMLElement, path: string, view: DiffView | null = ui.diff, labels?: { before: string; after: string }, lock: "" | "one" = "", onHunk?: (index: number) => void) {
+function fillDiff(host: HTMLElement, path: string, view: DiffView | null = ui.diff, labels?: { before: string; after: string }, lock: "" | "one" = "", onHunk?: (index: number) => void, edit: { text: string; onInput: (text: string) => void } | null = null) {
   const diff = view;
   const names = labels ?? { before: s()["changes.diff.before"], after: s()["changes.diff.after"] };
   if (!diff) {
@@ -1125,7 +1183,7 @@ function fillDiff(host: HTMLElement, path: string, view: DiffView | null = ui.di
     return;
   }
   const more = diff.hidden > 0 ? fmt(s()["changes.diff.more"], [String(diff.hidden)]) : "";
-  mountCode(host, lines, path, more, names, lock, onHunk ? s()["changes.discard.hunk"] : "", onHunk);
+  mountCode(host, lines, path, more, names, lock, onHunk ? s()["changes.discard.hunk"] : "", onHunk, edit);
 }
 
 function conflictMissing(file: ConflictFile | undefined, kind: string): "" | "left" | "right" {
@@ -1759,8 +1817,7 @@ async function take(next: Snapshot, serial?: number) {
     ui.commit = "";
     ui.commitFile = "";
     ui.filter = "";
-    ui.editing = false;
-    ui.editText = "";
+    clearEdit();
     ui.conflictGate = null;
     ui.conflictChoices.clear();
     ui.conflicts = [];
@@ -1789,14 +1846,10 @@ async function take(next: Snapshot, serial?: number) {
   const known = changeFiles(next);
   if (ui.file && !known.some((file) => file.path === ui.file)) {
     ui.file = "";
-    ui.editing = false;
-    ui.editText = "";
+    clearEdit();
   }
   if (!ui.file) ui.file = known[0]?.path || "";
-  if (ui.file !== previous) {
-    ui.editing = false;
-    ui.editText = "";
-  }
+  if (ui.file !== previous) clearEdit();
   if (!ui.file) {
     ui.diff = null;
     ui.diffKey = "";
@@ -2292,8 +2345,7 @@ async function startAttach(share: string) {
   }
   ui.tab = "changes";
   clearSendForm();
-  ui.editing = false;
-  ui.editText = "";
+  clearEdit();
   await loadSnap();
 }
 
@@ -2308,8 +2360,7 @@ async function cancelAttachNow() {
   const yes = await ask(s()["changes.attach.cancel.ask"], s()["changes.attach.cancel"], s()["common.cancel"], false, false, "undo");
   if (!yes) return;
   await api.cancelAttach();
-  ui.editing = false;
-  ui.editText = "";
+  clearEdit();
   await loadSnap();
 }
 
@@ -2318,11 +2369,35 @@ async function finishAttachNow() {
   await loadSnap();
 }
 
+function clearEdit() {
+  ui.editing = false;
+  ui.editText = "";
+  ui.editBase = "";
+  ui.editPath = "";
+}
+
+async function loadEditText(path: string) {
+  if (!path || ui.editPath === path) return;
+  const text = await api.readWorkFile(path);
+  if (ui.file !== path) return;
+  if (text.binary) {
+    clearEdit();
+    return;
+  }
+  ui.editPath = path;
+  ui.editText = text.text;
+  ui.editBase = text.text;
+  ui.editing = false;
+  render();
+}
+
 async function beginEdit() {
   const text = await api.readWorkFile(ui.file);
   if (text.binary) return;
   ui.editing = true;
+  ui.editPath = ui.file;
   ui.editText = text.text;
+  ui.editBase = text.text;
   render();
   document.querySelector<HTMLTextAreaElement>("[data-focus='edit']")?.focus();
 }
@@ -2330,7 +2405,8 @@ async function beginEdit() {
 async function saveEdit() {
   await api.writeWorkFile(ui.file, ui.editText);
   ui.editing = false;
-  ui.editText = "";
+  ui.editBase = ui.editText;
+  ui.editPath = ui.file;
   ui.diff = null;
   ui.diffKey = "";
   workDiffGen += 1;
@@ -2341,6 +2417,7 @@ async function dropHunk(path: string, index: number) {
   const yes = await ask(s()["changes.discard.hunk.ask"], s()["changes.discard.hunk"], s()["common.cancel"], false, false, "undo");
   if (!yes) return;
   await api.discardHunk(path, index);
+  clearEdit();
   ui.diff = null;
   ui.diffKey = "";
   workDiffGen += 1;
@@ -2351,8 +2428,7 @@ async function discardOne(path: string) {
   const yes = await ask(s()["changes.discard.ask"], s()["changes.menu.discard"], s()["common.cancel"], false, false, "undo");
   if (!yes) return;
   await api.discardFile(path);
-  ui.editing = false;
-  ui.editText = "";
+  clearEdit();
   ui.diff = null;
   ui.diffKey = "";
   workDiffGen += 1;
@@ -2363,8 +2439,7 @@ async function discardAllNow() {
   const yes = await ask(s()["changes.discard.all.ask"], s()["changes.discard.all"], s()["common.cancel"], false, false, "undo");
   if (!yes) return;
   await runBusy(s()["changes.discard.all"], () => api.discardAll());
-  ui.editing = false;
-  ui.editText = "";
+  clearEdit();
   ui.file = "";
   ui.diff = null;
   ui.diffKey = "";
@@ -2387,7 +2462,7 @@ async function pickSide(side: string) {
   }
   const kind = ui.conflictKind || current().repo.conflict || "merge";
   await api.resolveConflict(kind, paths.map((path) => ({ path, side })));
-  ui.editing = false;
+  clearEdit();
   ui.diff = null;
   ui.diffKey = "";
   workDiffGen += 1;
@@ -3025,7 +3100,7 @@ async function openConflicts() {
   ui.tab = "changes";
   ui.conflictKind = current().repo.conflict || ui.conflictKind || "merge";
   ui.conflicts = await api.conflictFiles();
-  ui.editing = false;
+  clearEdit();
   if (!ui.conflicts.some((file) => file.path === ui.file)) {
     ui.file = ui.conflicts[0]?.path || ui.file;
     ui.diff = null;
@@ -3970,8 +4045,7 @@ async function onGate(payload: { kind: string; id: number; share?: string; machi
     ui.conflictKind = payload.conflict || "merge";
     ui.conflicts = payload.files;
     ui.conflictChoices.clear();
-    ui.editing = false;
-    ui.editText = "";
+    clearEdit();
     ui.file = payload.files[0]?.path || ui.file;
     ui.diff = null;
     ui.diffKey = "";

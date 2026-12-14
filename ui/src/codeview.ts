@@ -43,6 +43,11 @@ export interface DiffLabels {
   after: string;
 }
 
+export interface CodeEdit {
+  text: string;
+  onInput: (text: string) => void;
+}
+
 interface Slot {
   line: CodeLine;
   index: number;
@@ -59,18 +64,19 @@ interface Spec {
   path: string;
   more: string;
   labels: DiffLabels;
-  mode: "" | "one" | "split";
+  mode: "" | "one" | "split" | "stack";
   lock: "" | "one";
   hunkLabel: string;
   onHunk?: (index: number) => void;
+  edit: CodeEdit | null;
 }
 
 const specs = new Map<HTMLElement, Spec>();
 const watches = new Map<HTMLElement, ResizeObserver>();
 const pending = new Set<HTMLElement>();
 
-export function mountCode(host: HTMLElement, lines: CodeLine[], path: string, more: string, labels: DiffLabels, lock: "" | "one" = "", hunkLabel = "", onHunk?: (index: number) => void) {
-  specs.set(host, { lines, path, more, labels, mode: "", lock, hunkLabel, onHunk });
+export function mountCode(host: HTMLElement, lines: CodeLine[], path: string, more: string, labels: DiffLabels, lock: "" | "one" = "", hunkLabel = "", onHunk?: (index: number) => void, edit: CodeEdit | null = null) {
+  specs.set(host, { lines, path, more, labels, mode: "", lock, hunkLabel, onHunk, edit });
   pending.add(host);
   if (host.isConnected) flushCode();
   else requestAnimationFrame(() => flushCode());
@@ -85,7 +91,7 @@ export function clearCode(host: HTMLElement) {
     watches.delete(host);
   }
   delete host.dataset.diffMode;
-  host.classList.remove("is-split");
+  host.classList.remove("is-split", "is-stack", "is-edit");
 }
 
 export function flushCode() {
@@ -106,25 +112,33 @@ export function flushCode() {
 function paintCode(host: HTMLElement, force: boolean) {
   const spec = specs.get(host);
   if (!spec || !host.isConnected) return;
-  const split = spec.lock !== "one" && (spec.mode === "split" ? host.clientWidth >= SPLIT_LEAVE : host.clientWidth >= SPLIT_ENTER);
-  const mode = split ? "split" : "one";
-  if (!force && spec.mode === mode) return;
+  const pair = Boolean(spec.edit) || spec.lock !== "one";
+  const wide = pair && (spec.mode === "split" || spec.mode === "stack"
+    ? host.clientWidth >= SPLIT_LEAVE
+    : host.clientWidth >= SPLIT_ENTER);
+  const mode = !pair ? "one" : wide ? "split" : spec.edit ? "stack" : "one";
+  if (!force && spec.mode === mode) {
+    if (spec.edit) syncEdit(host, spec.edit);
+    return;
+  }
   const top = readTop(host);
   spec.mode = mode;
   host.dataset.diffMode = mode;
-  host.classList.toggle("is-split", split);
+  host.classList.toggle("is-split", mode === "split" || mode === "stack");
+  host.classList.toggle("is-stack", mode === "stack");
+  host.classList.toggle("is-edit", Boolean(spec.edit));
   const key = host.dataset.scroll || host.dataset.scrollKey || "";
   if (key) host.dataset.scrollKey = key;
-  host.replaceChildren(split ? renderSplit(spec) : renderCode(spec));
-  if (split) {
+  host.replaceChildren(mode === "one" ? renderCode(spec) : mode === "stack" ? renderStack(spec) : renderSplit(spec));
+  if (mode !== "one") {
     if (key) delete host.dataset.scroll;
     const before = host.querySelector<HTMLElement>(".code-side.before .side-body");
-    const after = host.querySelector<HTMLElement>(".code-side.after .side-body");
+    const after = host.querySelector<HTMLElement>(".code-side.after .side-body, .code-side.after .side-edit");
     if (before && after) {
       if (key) after.dataset.scroll = key;
       before.scrollTop = top;
       after.scrollTop = top;
-      wireSync(before, after);
+      if (mode === "split") wireSync(before, after);
     }
   } else if (key) {
     host.dataset.scroll = key;
@@ -137,6 +151,12 @@ function paintCode(host: HTMLElement, force: boolean) {
   }
 }
 
+function syncEdit(host: HTMLElement, edit: CodeEdit) {
+  const field = host.querySelector<HTMLTextAreaElement>(".side-edit");
+  if (!field || field === document.activeElement) return;
+  if (field.value !== edit.text) field.value = edit.text;
+}
+
 function readTop(host: HTMLElement) {
   const key = host.dataset.scroll || host.dataset.scrollKey || "";
   if (key && host.dataset.scroll === key) return host.scrollTop;
@@ -144,7 +164,7 @@ function readTop(host: HTMLElement) {
     const node = host.querySelector<HTMLElement>(`[data-scroll="${CSS.escape(key)}"]`);
     if (node) return node.scrollTop;
   }
-  const side = host.querySelector<HTMLElement>(".code-side.after .side-body");
+  const side = host.querySelector<HTMLElement>(".code-side.after .side-body, .code-side.after .side-edit");
   return side ? side.scrollTop : host.scrollTop;
 }
 
@@ -193,17 +213,77 @@ function renderCode(spec: Spec) {
 }
 
 function renderSplit(spec: Spec) {
+  return renderPair(spec, "codeview split");
+}
+
+function renderStack(spec: Spec) {
+  return renderPair(spec, "codeview split stack");
+}
+
+function renderPair(spec: Spec, className: string) {
   const view = document.createElement("div");
-  view.className = "codeview split";
+  view.className = className;
   const marks = wordMarks(spec.lines);
   const family = familyOf(spec.path);
   const ext = extension(spec.path);
   const rows = bands(spec.lines, spec.more);
+  if (spec.edit) {
+    view.append(
+      sideStatus("before", spec.labels.before, spec, marks, family, ext),
+      sideEdit(spec.labels.after, spec.edit),
+    );
+    return view;
+  }
   view.append(
     sideColumn("before", spec.labels.before, rows, marks, family, ext, "old", "", undefined),
     sideColumn("after", spec.labels.after, rows, marks, family, ext, "new", spec.hunkLabel, spec.onHunk),
   );
   return view;
+}
+
+function sideStatus(name: string, label: string, spec: Spec, marks: Map<number, Array<[number, number]>>, family: Family, ext: string) {
+  const column = document.createElement("div");
+  column.className = `code-side ${name}`;
+  const cap = document.createElement("div");
+  cap.className = "side-cap";
+  cap.textContent = label;
+  const body = document.createElement("div");
+  body.className = "side-body";
+  column.append(cap, body);
+  const carry = { v: "none" as Carry };
+  for (let index = 0; index < spec.lines.length; index += 1) {
+    const line = spec.lines[index];
+    if (line.kind === "gap") {
+      appendGap(body);
+      carry.v = "none";
+      continue;
+    }
+    if (line.kind === "hunk") {
+      appendHunk(body, line.text, true, line.hunk ?? null, spec.hunkLabel, spec.onHunk);
+      carry.v = "none";
+      continue;
+    }
+    appendCodeRow(body, line, index, marks, family, ext, carry, "one");
+  }
+  if (spec.more) appendHunk(body, spec.more, false, null, "", undefined);
+  return column;
+}
+
+function sideEdit(label: string, edit: CodeEdit) {
+  const column = document.createElement("div");
+  column.className = "code-side after";
+  const cap = document.createElement("div");
+  cap.className = "side-cap";
+  cap.textContent = label;
+  const field = document.createElement("textarea");
+  field.className = "side-edit";
+  field.value = edit.text;
+  field.spellcheck = false;
+  field.dataset.focus = "edit";
+  field.dataset.scroll = "edit";
+  field.addEventListener("input", () => edit.onInput(field.value));
+  column.append(cap, field);
+  return column;
 }
 
 function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new", hunkLabel: string, onHunk?: (index: number) => void) {
