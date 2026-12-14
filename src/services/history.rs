@@ -105,14 +105,10 @@ pub fn list_range(
 }
 
 pub fn files(ctx: &Ctx, oid: &str) -> Result<Vec<WorkFile>, AppError> {
-    let parent = ctx.git.run(
-        GitCall::new(["rev-parse", "--verify", &format!("{oid}^")])
-            .worktree(false)
-            .log(LogMode::Silent)
-            .ok_codes(&[0, 1]),
-    )?;
-    let output = if parent.code == 0 {
-        let parent_oid = parent.stdout_trimmed();
+    // So với parent đầu (`^1`): commit thường và commit gộp đều liệt kê mọi file lệch,
+    // kể cả file Git đã gộp sẵn — không dùng combined diff (chỉ nghiêng về file trùng).
+    let parent = first_parent(ctx, oid)?;
+    let output = if let Some(parent_oid) = parent {
         ctx.git.run(
             GitCall::new(["diff", "--name-status", "-z", &parent_oid, oid])
                 .log(LogMode::OnError)
@@ -150,15 +146,9 @@ pub fn files(ctx: &Ctx, oid: &str) -> Result<Vec<WorkFile>, AppError> {
 
 pub fn diff(ctx: &Ctx, oid: &str, path: &str, status: FileStatus) -> Result<DiffText, AppError> {
     let _ = status;
-    let parent = ctx.git.run(
-        GitCall::new(["rev-parse", "--verify", &format!("{oid}^")])
-            .worktree(false)
-            .log(LogMode::Silent)
-            .ok_codes(&[0, 1]),
-    )?;
+    let parent = first_parent(ctx, oid)?;
     let rel = util::rel_slash(path);
-    if parent.code == 0 {
-        let parent_oid = parent.stdout_trimmed();
+    if let Some(parent_oid) = parent {
         working_files::load_diff(
             ctx,
             vec![
@@ -182,6 +172,20 @@ pub fn diff(ctx: &Ctx, oid: &str, path: &str, status: FileStatus) -> Result<Diff
                 rel,
             ],
         )
+    }
+}
+
+fn first_parent(ctx: &Ctx, oid: &str) -> Result<Option<String>, AppError> {
+    let output = ctx.git.run(
+        GitCall::new(["rev-parse", "--verify", &format!("{oid}^1")])
+            .worktree(false)
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 1]),
+    )?;
+    if output.code == 0 {
+        Ok(Some(output.stdout_trimmed()))
+    } else {
+        Ok(None)
     }
 }
 

@@ -1715,3 +1715,175 @@ fn adopt_takes_share_only_files_and_cancel_removes_them() {
     );
     let _ = crate::util::remove_dir_force(&root);
 }
+
+#[test]
+fn attach_then_commit_lists_every_changed_file_in_history() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("attach-hist", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(&project).unwrap();
+    init_bare(&ctx, &share);
+    let donor = root.join("donor");
+    fs::create_dir_all(&donor).unwrap();
+    assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
+    fs::write(donor.join("common.txt"), "share-common\n").unwrap();
+    fs::write(donor.join("share-only.txt"), "only-share\n").unwrap();
+    assert!(raw(&ctx, &donor, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "share"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
+
+    fs::write(project.join("common.txt"), "machine-common\n").unwrap();
+    fs::write(project.join("local-only.txt"), "only-machine\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    let mut session = attach::prepare(&ctx, &share.to_string_lossy()).unwrap();
+    assert!(!attach::adopt_missing(&ctx, &mut session).unwrap());
+    let dirty = working_files::list(&ctx).unwrap();
+    assert!(
+        dirty.iter().any(|file| file.path == "common.txt"),
+        "{dirty:?}"
+    );
+    assert!(
+        dirty.iter().any(|file| file.path == "local-only.txt"),
+        "{dirty:?}"
+    );
+    assert!(
+        !dirty.iter().any(|file| file.path == "share-only.txt"),
+        "{dirty:?}"
+    );
+
+    let report = commit::send(
+        &ctx,
+        CommitKind::Feature,
+        "sau ghép",
+        "",
+        "",
+        "",
+        &|| {},
+    )
+    .unwrap();
+    assert!(report.committed);
+    attach::complete(&ctx);
+
+    let tip = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    let listed: Vec<_> = history::files(&ctx, &tip)
+        .unwrap()
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert!(
+        listed.iter().any(|path| path == "common.txt"),
+        "{listed:?}"
+    );
+    assert!(
+        listed.iter().any(|path| path == "local-only.txt"),
+        "{listed:?}"
+    );
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn merge_commit_history_lists_auto_merged_files() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("merge-hist", &git);
+    let project = root.join("project");
+    fs::create_dir_all(&project).unwrap();
+    project::bind(&ctx, &project).unwrap();
+    assert!(raw(&ctx, &project, &["init", "-b", "main"]).status.success());
+    fs::write(project.join("auto.txt"), "base\n").unwrap();
+    fs::write(project.join("clash.txt"), "base\n").unwrap();
+    assert!(raw(&ctx, &project, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "base"]
+        )
+        .status
+        .success()
+    );
+    assert!(raw(&ctx, &project, &["branch", "other"]).status.success());
+    // Chỉ sửa clash trên main; auto để nguyên để phía other gộp sẵn được.
+    fs::write(project.join("clash.txt"), "main-clash\n").unwrap();
+    assert!(raw(&ctx, &project, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "main"]
+        )
+        .status
+        .success()
+    );
+    assert!(raw(&ctx, &project, &["checkout", "other"]).status.success());
+    fs::write(project.join("auto.txt"), "other-side\n").unwrap();
+    fs::write(project.join("clash.txt"), "other-clash\n").unwrap();
+    assert!(raw(&ctx, &project, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "other"]
+        )
+        .status
+        .success()
+    );
+    assert!(raw(&ctx, &project, &["checkout", "main"]).status.success());
+    let merged = raw(
+        &ctx,
+        &project,
+        &[
+            "-c",
+            "user.name=A",
+            "-c",
+            "user.email=a@b.c",
+            "merge",
+            "-m",
+            "gộp",
+            "other",
+        ],
+    );
+    assert!(!merged.status.success(), "expected conflict");
+    fs::write(project.join("clash.txt"), "resolved\n").unwrap();
+    assert!(raw(&ctx, &project, &["add", "clash.txt"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &project,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "--no-edit"]
+        )
+        .status
+        .success()
+    );
+    let tip = git::rev_parse(&ctx.git, "HEAD").unwrap();
+    let listed: Vec<_> = history::files(&ctx, &tip)
+        .unwrap()
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert!(
+        listed.iter().any(|path| path == "clash.txt"),
+        "{listed:?}"
+    );
+    assert!(
+        listed.iter().any(|path| path == "auto.txt"),
+        "auto-merged file must appear in history: {listed:?}"
+    );
+    let _ = crate::util::remove_dir_force(&root);
+}

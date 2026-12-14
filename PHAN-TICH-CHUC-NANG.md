@@ -104,9 +104,9 @@ Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn. App tạ
 
 **2. Ghép máy khác**
 
-Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó kết nối được. Bấm ghép thì app đưa `main` theo ổ đó và mở tab Đang sửa. Không mở hộp thoại chọn file.
+Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó kết nối được. Bấm ghép thì app đưa `main` theo ổ đó và mở tab Đang sửa. Không mở hộp thoại chọn file. Không tạo commit đầu rồi `merge`: chưa có lịch sử thì chỉ `init`, neo `main` theo ổ, phần lệch để ở thư mục cho người dùng lưu một lần.
 
-File chỉ có trên ổ được lấy vào thư mục. File chỉ có trên máy này, và file cả hai phía nhưng khác nội dung, hiện là thay đổi chưa lưu. Người dùng sửa file ngay trên tab đó, bỏ một đoạn, hoặc bỏ cả file, rồi lưu bằng form.
+File chỉ có trên ổ được lấy vào thư mục. File chỉ có trên máy này, và file cả hai phía nhưng khác nội dung, hiện là thay đổi chưa lưu. Người dùng sửa file ngay trên tab đó, dùng bản trên ổ, bỏ một đoạn, hoặc bỏ cả file, rồi lưu bằng form. Lần lưu đó nằm trên dòng `main` của ổ; mọi file còn lệch lúc lưu đều hiện trong lịch sử, không chỉ file từng chọn xử lý tay.
 
 `.gitignore` và `.gitattributes` luôn lấy theo ổ chung. Máy này đã có sẵn hai file đó thì bản cũ chuyển vào `data\bo-qua`. Nhờ vậy `bin/`, `obj/` và các mục đã bỏ qua không hiện trong danh sách thay đổi.
 

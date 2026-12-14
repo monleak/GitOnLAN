@@ -1022,6 +1022,7 @@ function diffPane(title: string, status: string, snap: Snapshot) {
   if (title) pane.append(codeHead(title, status, snap, Boolean(conflict)));
   else if (diffWaiting()) pane.append(skeletonCodeHead());
   if (conflict && title) pane.append(resolveBar(conflict));
+  else if (snap.pendingAttach && title && status === "modified") pane.append(attachResolveBar(title));
   if (ui.editing && title) {
     const field = document.createElement("textarea");
     field.className = "file-edit";
@@ -1035,7 +1036,7 @@ function diffPane(title: string, status: string, snap: Snapshot) {
   }
   const scroll = el("div", "scroll code-scroll");
   scroll.dataset.scroll = "diff";
-  const labels = conflict ? conflictLabels() : undefined;
+  const labels = conflict ? conflictLabels() : snap.pendingAttach ? attachLabels() : undefined;
   const canHunk = Boolean(title) && !conflict && !snap.repo.foreign && (!ui.busy || ui.conflictGate != null);
   const inline = canInlineEdit(title, status, snap, Boolean(conflict));
   fillDiff(
@@ -1135,6 +1136,24 @@ function conflictLabels() {
     before: kind === "revert" ? s()["conflict.mine_revert"] : s()["conflict.mine"],
     after: kind === "revert" ? s()["conflict.theirs_revert"] : s()["conflict.theirs"],
   };
+}
+
+function attachLabels() {
+  // HEAD đang theo ổ: cột Trước = ổ, cột Sau = máy.
+  return { before: s()["attach.diff.share"], after: s()["attach.diff.mine"] };
+}
+
+function attachResolveBar(path: string) {
+  const bar = el("div", "resolve-bar");
+  const held = ui.busy;
+  // Mặc định giữ bản máy; chỉ cần nút lấy bản ổ hoặc sửa tay.
+  bar.append(
+    iconBtn(s()["attach.take"], "down", () => { void guard(() => takeShareVersion(path)); }, held),
+    iconBtn(s()["conflict.manual"], "pencil", () => { void guard(beginEdit); }, held || Boolean(ui.diff?.binary)),
+  );
+  const wrap = el("div", "resolve");
+  wrap.append(bar, el("p", "note", s()["attach.edit_note"]));
+  return wrap;
 }
 
 function resolveBar(file: ConflictFile) {
@@ -2422,6 +2441,16 @@ async function dropHunk(path: string, index: number) {
   ui.diffKey = "";
   workDiffGen += 1;
   await loadSnap();
+}
+
+async function takeShareVersion(path: string) {
+  clearEdit();
+  await api.discardFile(path);
+  ui.diff = null;
+  ui.diffKey = "";
+  workDiffGen += 1;
+  await loadSnap();
+  if (ui.file) void guard(loadWorkDiff);
 }
 
 async function discardOne(path: string) {

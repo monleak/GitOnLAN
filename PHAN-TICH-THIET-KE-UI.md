@@ -423,7 +423,7 @@ Thư mục đã có `.gitignore` thì một câu trên danh sách: file đang c�
 
 ### Ghép máy
 
-Không còn hộp thoại. Bấm **Ghép máy này** ở màn bắt đầu, hoặc **Ghép với ổ này…** trên tab Ổ chung, thì vào tab Đang sửa như mục Ghép. File khác nội dung sửa, bỏ từng đoạn, hoặc bỏ cả file ngay trên tab đó.
+Không còn hộp thoại. Bấm **Ghép máy này** ở màn bắt đầu, hoặc **Ghép với ổ này…** trên tab Ổ chung, thì vào tab Đang sửa như mục Ghép. File khác nội dung: cột diff ghi **Bản trên ổ** và **Bản trên máy**, có nút **Dùng bản trên ổ** và **Tôi đã sửa tay xong**, hoặc bỏ từng đoạn / bỏ cả file. Sau **Lưu**, mọi file còn lệch lúc đó hiện trong lịch sử của lần lưu đó.
 
 Chưa tới ổ nào thì nói vậy và không ghép. Mở từ tab Ổ chung thì dải trên tab Đang sửa nói lịch sử đang có trên máy được giữ trong nhánh `truoc-ghep-<thời điểm>`, còn `main` theo ổ chung.
 

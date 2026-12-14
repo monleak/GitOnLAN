@@ -314,7 +314,9 @@ App không sửa gì khác trong `.git` có sẵn: không đổi `config`, khôn
 
 Repo bare trên ổ đã có lịch sử. Thư mục chương trình đã có file, chưa có lịch sử.
 
-1. Chưa có `.git` thì tạo như mục cách gọi Git. Thêm `/.gitonlan/` vào `.git\info\exclude`.
+Không `git commit` trước rồi `merge --allow-unrelated-histories`. Cách đó tạo commit gộp hai cha; combined diff dễ bỏ file đã gộp sẵn. App neo `main` theo ổ bằng `reset --mixed`, để lệch ở working tree, người dùng lưu một commit thường — lịch sử so với parent đầu liệt kê mọi file còn lệch.
+
+1. Chưa có `.git` thì tạo như mục cách gọi Git. Thêm `/.gitonlan/` vào `.git\info\exclude`. Không commit ở bước này.
 2. Fetch ổ vào `<ref ổ>`.
 3. `git reset --mixed <ref ổ>`
 4. Thư mục đã có `.gitignore` hoặc `.gitattributes` thì chuyển bản đó vào `data\bo-qua`. Rồi `git checkout <ref ổ> -- .gitignore .gitattributes`.
