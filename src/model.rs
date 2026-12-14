@@ -169,6 +169,9 @@ pub struct DiffLine {
     pub text: String,
     pub old_no: Option<u32>,
     pub new_no: Option<u32>,
+    /// Chỉ số hunk trong `git diff`, để bỏ đúng đoạn đó. `None` với dòng không thuộc hunk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hunk: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -177,6 +180,8 @@ pub struct DiffText {
     pub text: String,
     pub hidden_lines: usize,
     pub lines: Vec<DiffLine>,
+    /// `left` hoặc `right` khi phía đó không có file. Rỗng khi so hai phía.
+    pub missing: String,
 }
 
 #[derive(Clone, Debug)]

@@ -38,13 +38,12 @@ Thư mục app phải để chỗ ghi được, như Desktop, ổ dữ liệu, h
 - Ngôn ngữ đang chọn
 - Các tên người đã dùng, và tên đang chọn
 - Thư mục chương trình đang mở, và các thư mục đã mở gần đây
-- Cỡ và vị trí cửa sổ
 
 Lịch sử Git và danh sách ổ chung không nằm ở đây. Chúng nằm trong từng thư mục chương trình, xem mục [Thư mục chương trình](#thư-mục-chương-trình).
 
 Cùng lúc chỉ một cửa sổ chạy từ một thư mục app.
 
-Copy cả thư mục GitOnLAN sang máy khác thì ngôn ngữ và tên người đã dùng đi theo. Lịch sử và danh sách ổ chung không nằm trong thư mục app, nên không đi theo. Người dùng chọn thư mục chương trình của máy đó.
+Copy cả thư mục GitOnLAN sang máy khác thì ngôn ngữ, tên người, và danh sách thư mục gần đây đi theo. Lịch sử và danh sách ổ chung không nằm trong thư mục app, nên không đi theo. Người dùng chọn thư mục chương trình của máy đó.
 
 ## Thư mục chương trình
 
@@ -63,7 +62,7 @@ QuanLy\
 
 `.gitonlan` giữ danh sách ổ chung của thư mục này. Nó đóng vai remote của Git: ghi rõ thư mục này gửi lên và lấy về ở những ổ nào. `.gitonlan` chỉ nằm trên máy. App tự loại nó khỏi Git, nên nó không vào commit, không lên ổ chung, và không hiện trong danh sách file đang sửa. Mỗi máy khai danh sách ổ của riêng mình.
 
-Chọn một thư mục chương trình là app mở đúng lịch sử và hiện đúng danh sách ổ của thư mục đó. Mỗi lúc app mở một thư mục. Thanh đầu cửa sổ có các thư mục đã mở gần đây để đổi qua lại.
+Chọn một thư mục chương trình là app mở đúng lịch sử và hiện đúng danh sách ổ của thư mục đó. Mỗi lúc app mở một thư mục. Thanh đầu cửa sổ có các thư mục đã mở gần đây để đổi qua lại; danh sách cuộn khi dài.
 
 Thư mục chương trình chuyển chỗ, đổi tên, hoặc được copy nguyên sang máy khác thì `.git` và `.gitonlan` đi theo. Người dùng chọn thư mục ở vị trí mới là làm tiếp được: commit chưa đẩy, nhánh trên máy, và danh sách ổ vẫn còn.
 
@@ -105,19 +104,13 @@ Commit bản đầu dùng câu mô tả của ngôn ngữ đang chọn. App tạ
 
 **2. Ghép máy khác**
 
-Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó kết nối được. App so sánh và xếp file thành ba nhóm:
+Trỏ app vào thư mục chương trình đã có và một ổ chung máy đó kết nối được. Bấm ghép thì app đưa `main` theo ổ đó và mở tab Đang sửa. Không mở hộp thoại chọn file.
 
-- Chỉ có trên máy này
-- Chỉ có trên ổ chung
-- Cả hai đều có, nhưng nội dung khác
+File chỉ có trên ổ được lấy vào thư mục. File chỉ có trên máy này, và file cả hai phía nhưng khác nội dung, hiện là thay đổi chưa lưu. Người dùng sửa file ngay trên tab đó, bỏ một đoạn, hoặc bỏ cả file, rồi lưu bằng form.
 
-Người dùng chọn theo từng file hoặc theo cả nhóm: **Giữ bản máy này**, hoặc **Dùng bản trên ổ**. Phần giữ lại thành thay đổi chưa lưu, để lưu bằng form ở dưới.
+`.gitignore` và `.gitattributes` luôn lấy theo ổ chung. Máy này đã có sẵn hai file đó thì bản cũ chuyển vào `data\bo-qua`. Nhờ vậy `bin/`, `obj/` và các mục đã bỏ qua không hiện trong danh sách thay đổi.
 
-File chỉ có trên máy này mà chọn lấy bản ổ chung thì app chuyển file đó vào `data\bo-qua`. File không bị xoá hẳn, và thư mục chương trình không thêm thư mục phụ.
-
-`.gitignore` và `.gitattributes` luôn lấy theo ổ chung, không nằm trong ba nhóm. Máy này đã có sẵn hai file đó thì bản cũ chuyển vào `data\bo-qua`. Nhờ vậy `bin/`, `obj/` và các mục đã bỏ qua không hiện trong ba nhóm.
-
-App bị tắt giữa lúc ghép, khi người dùng chưa chọn xong file, thì lần mở sau app mở lại màn ghép với đúng ổ đó. Người dùng chọn tiếp, hoặc huỷ để thư mục về như trước lúc ghép.
+App bị tắt giữa lúc ghép, khi người dùng chưa lưu và chưa bấm **Huỷ ghép**, thì lần mở sau vẫn ở tab Đang sửa với đúng ổ đó. **Huỷ ghép** đưa thư mục về như trước lúc ghép. Lưu xong thì lần ghép kết thúc.
 
 **3. Làm việc hằng ngày**
 
@@ -190,7 +183,10 @@ Với từng file, người dùng làm được:
 
 - **Gỡ khỏi bản chung.** Dùng khi muốn lần lưu tới ghi file hoặc cả thư mục là đã xoá, rồi không nhận lại. Bản trên đĩa máy này giữ nguyên. App thêm một dòng vào `.gitignore`. Máy khác khi lấy về cũng không còn đường dẫn đó. File không đang sửa, nên không có trong danh sách Đang sửa, vẫn gỡ được: chọn trong kiểu nhìn **Cả thư mục**, hoặc chọn nhiều file và thư mục bằng ô chọn ở nút **Gỡ file hoặc thư mục…**. Hộp thoại chỉ hiện thư mục chương trình. `.gitignore` và `.gitattributes` không gỡ được.
 - **Đưa lại vào bản chung.** Bỏ đúng dòng vừa thêm trong `.gitignore` và đưa file trên đĩa vào lần lưu sau. Đường dẫn đang nằm trong một quy tắc rộng hơn, như file trong `bin/` khi quy tắc là cả thư mục `bin/`, thì không gỡ quy tắc rộng đó.
-- **Bỏ thay đổi.** Đưa file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
+- **Sửa.** File chữ mở ngay trên tab Đang sửa. Ghi thì ghi vào thư mục chương trình.
+- **Bỏ đoạn.** Đưa một đoạn trong diff về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`.
+- **Bỏ thay đổi.** Đưa cả file về đúng bản của lần lưu gần nhất, sau khi xác nhận. Trước đó app chép bản đang có vào `data\bo-qua`, nên không mất hẳn. File mới chưa lưu thì chuyển vào `data\bo-qua`.
+- **Bỏ tất cả thay đổi.** Cùng cách với bỏ từng file, áp cho mọi file đang sửa (trừ file đang trùng). Hỏi một lần.
 
 Trước khi đổi file trong thư mục chương trình, app kiểm các file sắp đổi. Việc này áp cho bỏ thay đổi, lấy bản về, và ghép. File nào đang bị chương trình khác giữ, như Visual Studio hoặc chính chương trình đang chạy thử, thì app dừng khi chưa đổi gì và nêu tên file. Người dùng đóng chương trình đó rồi làm lại.
 
@@ -303,20 +299,21 @@ Bản trên máy này thay thế nhánh trên ổ chung. App liệt kê các com
 
 Nhãn theo ngôn ngữ đang chọn. Người dùng không gõ lệnh Git.
 
-- Xem file đã đổi, file mới, file xóa. Bỏ thay đổi của một file
+- Xem file đã đổi, file mới, file xóa. Bỏ thay đổi của một file, hoặc bỏ tất cả thay đổi
 - Lấy bản về: xem file và nội dung sẽ đổi, đồng ý rồi mới ghi
 - Tạo nhánh, chuyển nhánh
 - Gộp một nhánh vào nhánh hiện tại, sau khi gõ đúng chữ `confirm`
 - Hoàn một commit đã chọn bằng một commit mới (revert). Lịch sử cũ vẫn còn. Commit gộp không hoàn được
 - Xem lịch sử: ai, lúc nào, nội dung đầy đủ của message, ổ nào đang đứng ở commit đó
+- Xem lịch sử của một ổ: ai, lúc nào, message đầy đủ, file và dòng đổi của `main` trên ổ đó. Không lấy khoá
 
 Nhánh là chỗ thử trên máy này. Ổ chung chỉ có `main`. Đang ở nhánh khác `main` thì nút gửi chỉ lưu commit vào nhánh đó, không đẩy. Lấy về và đẩy chỉ chạy khi đang ở `main`. Muốn đưa phần thử lên ổ chung thì chuyển về `main`, gộp nhánh đó vào, rồi đẩy.
 
 ### Trùng file khi gộp
 
-Dùng chung cho lấy về có gộp, gộp một nhánh, và hoàn commit.
+Dùng chung cho lấy về có gộp, gộp một nhánh, và hoàn commit. Việc này nằm trên tab Đang sửa, không mở hộp thoại riêng.
 
-App chỉ rõ file. Người dùng giữ bản của mình, lấy bản kia, hoặc sửa tay rồi gộp tiếp.
+App chỉ rõ file. Còn cả hai bản thì thấy phần khác: cột trái là bản của mình, cột phải là bản kia. Chỉ còn một bản thì thấy nội dung bản đó, nút phía không còn file thì tắt. Người dùng giữ bản của mình, lấy bản kia, sửa file ngay trên tab, rồi bấm **Tôi đã sửa tay xong**. Hết file trùng thì lần gộp tiếp tục.
 
 Một form WinForms gồm `X.cs`, `X.Designer.cs`, và `X.resx`. Các file đang trùng của cùng một form được chọn cùng một phía, vì trộn hai phía thì form không mở được. File không phải chữ không có lựa chọn sửa tay.
 

@@ -2,6 +2,7 @@ use crate::ctx::Ctx;
 use crate::error::AppError;
 use crate::git::{self, GitCall, LogMode, author_config, classify};
 use crate::model::{ConflictKind, Side};
+use crate::services::working_files;
 use crate::util::{self, form_group_key};
 
 #[derive(Clone, Debug)]
@@ -10,6 +11,8 @@ pub struct ConflictFile {
     #[allow(dead_code)]
     pub binary: bool,
     pub group: Option<String>,
+    pub stage2: bool,
+    pub stage3: bool,
 }
 
 pub fn list_files(ctx: &Ctx) -> Result<Vec<ConflictFile>, AppError> {
@@ -19,10 +22,14 @@ pub fn list_files(ctx: &Ctx) -> Result<Vec<ConflictFile>, AppError> {
         let rel = util::rel_slash(&path);
         let binary = is_binary(ctx, &rel)?;
         let group = form_group_key(&rel);
+        let stage2 = stage_exists(ctx, &rel, b'2')?;
+        let stage3 = stage_exists(ctx, &rel, b'3')?;
         files.push(ConflictFile {
             path: rel,
             binary,
             group,
+            stage2,
+            stage3,
         });
     }
     files.sort_by(|a, b| {
@@ -62,6 +69,54 @@ pub fn apply_choices(
         apply_one(ctx, &path, side, kind)?;
     }
     Ok(())
+}
+
+/// Cột trái là bản của mình, cột phải là bản kia. Sau stash pop hai stage đổi chỗ.
+pub fn file_diff(
+    ctx: &Ctx,
+    path: &str,
+    kind: ConflictKind,
+) -> Result<crate::model::DiffText, AppError> {
+    let rel = util::rel_slash(path);
+    let files = list_files(ctx)?;
+    let Some(file) = files
+        .into_iter()
+        .find(|file| util::same_rel(&file.path, &rel))
+    else {
+        return Err(AppError::Message("conflict".into()));
+    };
+    let (mine, theirs) = match kind {
+        ConflictKind::StashPop => (b'3', b'2'),
+        _ => (b'2', b'3'),
+    };
+    let mine_has = stage_exists(ctx, &file.path, mine)?;
+    let theirs_has = stage_exists(ctx, &file.path, theirs)?;
+    let missing = match (mine_has, theirs_has) {
+        (true, false) => "right",
+        (false, true) => "left",
+        _ => "",
+    };
+    if file.binary {
+        let mut diff = working_files::binary_diff();
+        diff.missing = missing.to_string();
+        return Ok(diff);
+    }
+    let mut diff = match (mine_has, theirs_has) {
+        (false, false) => working_files::plain_file(b""),
+        (true, false) => {
+            working_files::plain_file(&read_stage(ctx, &file.path, mine)?.unwrap_or_default())
+        }
+        (false, true) => {
+            working_files::plain_file(&read_stage(ctx, &file.path, theirs)?.unwrap_or_default())
+        }
+        (true, true) => {
+            let left = format!(":{}:{}", mine as char, file.path);
+            let right = format!(":{}:{}", theirs as char, file.path);
+            working_files::load_diff(ctx, vec!["diff".into(), "-U3".into(), left, right])?
+        }
+    };
+    diff.missing = missing.to_string();
+    Ok(diff)
 }
 
 pub fn finish(ctx: &Ctx, kind: ConflictKind, author: &str) -> Result<(), AppError> {
@@ -169,6 +224,22 @@ fn apply_one(ctx: &Ctx, path: &str, side: Side, kind: ConflictKind) -> Result<()
         return Err(classify("", &added));
     }
     Ok(())
+}
+
+fn read_stage(ctx: &Ctx, path: &str, stage: u8) -> Result<Option<Vec<u8>>, AppError> {
+    if !stage_exists(ctx, path, stage)? {
+        return Ok(None);
+    }
+    let spec = format!(":{}:{path}", stage as char);
+    let output = ctx.git.run(
+        GitCall::new(["cat-file", "blob", &spec])
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 128]),
+    )?;
+    if output.code != 0 {
+        return Err(classify("", &output));
+    }
+    Ok(Some(output.stdout))
 }
 
 fn stage_exists(ctx: &Ctx, path: &str, stage: u8) -> Result<bool, AppError> {

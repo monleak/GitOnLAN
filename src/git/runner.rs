@@ -319,10 +319,7 @@ impl GitRunner {
                 let _ = stderr_thread.join();
                 return Err(AppError::Cancelled);
             }
-            if call
-                .timeout
-                .is_some_and(|limit| started.elapsed() >= limit)
-            {
+            if call.timeout.is_some_and(|limit| started.elapsed() >= limit) {
                 if let Some(job) = &job {
                     let _ = unsafe { TerminateJobObject(job.0, 1) };
                 }

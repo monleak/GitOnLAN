@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::git::{self, GitRunner};
 use crate::log::Logger;
 use crate::model::{
-    AttachGroup, CommitKind, ConflictKind, FileStatus, LockAction, Presence, Relation,
+    AttachGroup, CommitKind, ConflictKind, DiffKind, FileStatus, LockAction, Presence, Relation,
     ShareOutcome, Side,
 };
 use crate::paths::AppPaths;
@@ -413,8 +413,7 @@ fn empty_share_is_not_created_by_push() {
     assert_eq!(row.presence, Presence::Reachable);
     assert_eq!(row.relation, Some(Relation::Empty));
     project::remove_share(&ctx, &bare.to_string_lossy());
-    let published =
-        first_commit::publish(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip);
+    let published = first_commit::publish(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip);
     assert!(matches!(published, ShareOutcome::Missing));
     assert!(!share.exists());
     let err = first_commit::seed_empty(&ctx, &share.to_string_lossy(), &|_, _| LockAction::Skip)
@@ -747,10 +746,10 @@ fn switching_projects_keeps_each_share_list() {
     assert_eq!(project::load(&right).shares, vec![r"\\RIGHT\dev\b.git"]);
     project::bind(&ctx, &left).unwrap();
     assert_eq!(ctx.read_config().shares, vec![r"\\LEFT\dev\a.git"]);
-    let recent = ctx.read_settings().recent_projects;
-    assert_eq!(recent.len(), 2);
-    assert!(recent[0].ends_with("left"));
-    assert!(recent[1].ends_with("right"));
+    assert_eq!(
+        ctx.project_path().as_deref(),
+        Some(left.as_path())
+    );
     let _ = crate::util::remove_dir_force(&root);
 }
 
@@ -779,6 +778,76 @@ fn root_commit_history_lists_real_files() {
     let diff = history::diff(&ctx, &rows[0].oid, "test1.dd", FileStatus::Added).unwrap();
     assert!(
         diff.lines.iter().any(|line| line.text.contains("one")),
+        "{diff:?}"
+    );
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn share_history_lists_commits_only_on_the_drive() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("share-hist", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    let side = root.join("side");
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&side).unwrap();
+    project::bind(&ctx, &project).unwrap();
+    project::ensure_repo(&ctx).unwrap();
+    commit_file(&ctx, Path::new("a.txt"), "a\n");
+    let share_path = share.to_string_lossy().to_string();
+    fs::create_dir_all(&share).unwrap();
+    project::add_share(&ctx, &share_path);
+    let seeded = first_commit::seed_empty(&ctx, &share_path, &|_, _| LockAction::Skip).unwrap();
+    assert!(matches!(seeded, ShareOutcome::Pushed));
+
+    assert!(
+        raw(&ctx, &side, &["clone", &share_path, "."])
+            .status
+            .success(),
+        "clone"
+    );
+    fs::write(side.join("b.txt"), "b\n").unwrap();
+    assert!(raw(&ctx, &side, &["add", "b.txt"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &side,
+            &[
+                "-c",
+                "user.name=B",
+                "-c",
+                "user.email=b@b.c",
+                "commit",
+                "-m",
+                "on the drive"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(&ctx, &side, &["push", "origin", "main"])
+            .status
+            .success()
+    );
+
+    push::fetch_share(&ctx, &share_path).unwrap();
+    let rows = history::list_range(
+        &ctx,
+        &crate::util::share_ref(&share_path),
+        &history::share_tips(&ctx),
+    )
+    .unwrap();
+    assert_eq!(rows[0].subject, "on the drive");
+    assert!(rows.len() >= 2);
+    let local = history::list(&ctx, &[]).unwrap();
+    assert!(local.iter().all(|row| row.subject != "on the drive"));
+    let files = history::files(&ctx, &rows[0].oid).unwrap();
+    assert!(files.iter().any(|file| file.path == "b.txt"), "{files:?}");
+    let diff = history::diff(&ctx, &rows[0].oid, "b.txt", FileStatus::Added).unwrap();
+    assert!(
+        diff.lines.iter().any(|line| line.text.contains('b')),
         "{diff:?}"
     );
     let _ = crate::util::remove_dir_force(&root);
@@ -1354,6 +1423,125 @@ fn attach_mark_reopens_after_prepare() {
 }
 
 #[test]
+fn attach_diff_shows_each_side() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("attach-diff", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(&project).unwrap();
+    init_bare(&ctx, &share);
+    let donor = root.join("donor");
+    fs::create_dir_all(&donor).unwrap();
+    assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
+    fs::write(donor.join(".gitignore"), "bin/\r\n").unwrap();
+    fs::write(donor.join("note.txt"), "from-share\n").unwrap();
+    fs::write(donor.join("share-only.txt"), "only-on-share\n").unwrap();
+    assert!(raw(&ctx, &donor, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@b.c",
+                "commit",
+                "-m",
+                "a"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
+    fs::write(project.join("note.txt"), "from-machine\n").unwrap();
+    fs::write(project.join("machine-only.txt"), "only-on-machine\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    let session = attach::prepare(&ctx, &share.to_string_lossy()).unwrap();
+    let note = session
+        .files
+        .iter()
+        .find(|file| file.path == "note.txt")
+        .unwrap();
+    assert_eq!(note.group, AttachGroup::Both);
+    assert!(!note.binary);
+    let both = attach::file_diff(&ctx, &session, "note.txt").unwrap();
+    assert!(both.missing.is_empty(), "{}", both.missing);
+    assert!(
+        both.lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Del && line.text == "from-share"),
+        "{:?}",
+        both.lines
+    );
+    assert!(
+        both.lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Add && line.text == "from-machine"),
+        "{:?}",
+        both.lines
+    );
+    let local = attach::file_diff(&ctx, &session, "machine-only.txt").unwrap();
+    assert_eq!(local.missing, "left");
+    assert!(
+        local
+            .lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Ctx && line.text == "only-on-machine"),
+        "{:?}",
+        local.lines
+    );
+    let remote = attach::file_diff(&ctx, &session, "share-only.txt").unwrap();
+    assert_eq!(remote.missing, "right");
+    assert!(
+        remote
+            .lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Ctx && line.text == "only-on-share"),
+        "{:?}",
+        remote.lines
+    );
+    assert!(attach::file_diff(&ctx, &session, "missing.txt").is_err());
+    attach::cancel(&ctx, &session);
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn conflict_diff_shows_both_sides() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx, _project, c2, _c3) = revert_project("conflict-diff", &git);
+    let err = history::start_revert(&ctx, &c2, &|_, _| None).unwrap_err();
+    assert!(matches!(err, AppError::Conflict), "{err:?}");
+    let diff = conflict::file_diff(&ctx, "f.txt", ConflictKind::Revert).unwrap();
+    assert!(!diff.binary);
+    assert!(
+        diff.lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Del && line.text == "AA"),
+        "{:?}",
+        diff.lines
+    );
+    assert!(
+        diff.lines
+            .iter()
+            .any(|line| line.kind == DiffKind::Add && line.text == "a"),
+        "{:?}",
+        diff.lines
+    );
+    assert!(conflict::file_diff(&ctx, "missing.txt", ConflictKind::Revert).is_err());
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
 fn own_revert_is_marked_and_cleaned() {
     let Some(git) = git_exe() else { return };
     let (root, ctx, project, c2, c3) = revert_project("revert-own", &git);
@@ -1430,5 +1618,100 @@ fn own_revert_is_marked_and_cleaned() {
     assert!(git::repo_info(&ctx.git).foreign);
     project::bind(&ctx, &project).unwrap();
     assert!(dot.join("REVERT_HEAD").is_file());
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn discard_hunk_restores_one_section_and_edit_writes() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("hunk", &git);
+    let project = root.join("project");
+    fs::create_dir_all(&project).unwrap();
+    assert!(raw(&ctx, &project, &["init", "-b", "main"]).status.success());
+    project::bind(&ctx, &project).unwrap();
+    let lines: Vec<String> = (0..24).map(|i| format!("l{i}")).collect();
+    let body = format!("{}\n", lines.join("\n"));
+    fs::write(project.join("note.txt"), &body).unwrap();
+    commit_file(&ctx, Path::new("note.txt"), &body);
+    let mut changed = lines.clone();
+    changed[1] = "B".into();
+    changed[20] = "I".into();
+    fs::write(project.join("note.txt"), format!("{}\n", changed.join("\n"))).unwrap();
+    let diff = working_files::diff_work(&ctx, "note.txt", FileStatus::Modified).unwrap();
+    let indexes: Vec<u32> = diff
+        .lines
+        .iter()
+        .filter(|line| line.kind == DiffKind::Hunk)
+        .filter_map(|line| line.hunk)
+        .collect();
+    assert!(indexes.len() >= 2, "{:?}", diff.lines);
+    working_files::discard_hunk(&ctx, "note.txt", indexes[0]).unwrap();
+    let mid = fs::read_to_string(project.join("note.txt")).unwrap();
+    assert!(mid.contains("l1\n"), "{mid}");
+    assert!(!mid.contains("\nB\n"), "{mid}");
+    assert!(mid.contains("I\n"), "{mid}");
+    working_files::write_text(&ctx, "note.txt", "a\nb\nc\nhand\n").unwrap();
+    assert_eq!(
+        fs::read_to_string(project.join("note.txt")).unwrap(),
+        "a\nb\nc\nhand\n"
+    );
+    let read = working_files::read_text(&ctx, "note.txt").unwrap();
+    assert!(!read.binary);
+    assert_eq!(read.text, "a\nb\nc\nhand\n");
+    let _ = crate::util::remove_dir_force(&root);
+}
+
+#[test]
+fn adopt_takes_share_only_files_and_cancel_removes_them() {
+    let Some(git) = git_exe() else { return };
+    let (root, ctx) = temp_app("adopt", &git);
+    let project = root.join("project");
+    let share = root.join("share.git");
+    fs::create_dir_all(&project).unwrap();
+    init_bare(&ctx, &share);
+    let donor = root.join("donor");
+    fs::create_dir_all(&donor).unwrap();
+    assert!(raw(&ctx, &donor, &["init", "-b", "main"]).status.success());
+    fs::write(donor.join("share-only.txt"), "only-on-share\n").unwrap();
+    fs::write(donor.join("note.txt"), "from-share\n").unwrap();
+    assert!(raw(&ctx, &donor, &["add", "-A"]).status.success());
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["-c", "user.name=A", "-c", "user.email=a@b.c", "commit", "-m", "a"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        raw(
+            &ctx,
+            &donor,
+            &["push", &share.to_string_lossy(), "main:refs/heads/main"]
+        )
+        .status
+        .success()
+    );
+    fs::write(project.join("note.txt"), "from-machine\n").unwrap();
+    project::bind(&ctx, &project).unwrap();
+    let mut session = attach::prepare(&ctx, &share.to_string_lossy()).unwrap();
+    let done = attach::adopt_missing(&ctx, &mut session).unwrap();
+    assert!(!done);
+    assert_eq!(
+        fs::read_to_string(project.join("share-only.txt")).unwrap(),
+        "only-on-share\n"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("note.txt")).unwrap(),
+        "from-machine\n"
+    );
+    assert!(project.join(".gitonlan").join("attach.json").is_file());
+    attach::cancel(&ctx, &session);
+    assert!(!project.join("share-only.txt").exists());
+    assert_eq!(
+        fs::read_to_string(project.join("note.txt")).unwrap(),
+        "from-machine\n"
+    );
     let _ = crate::util::remove_dir_force(&root);
 }

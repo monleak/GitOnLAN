@@ -471,11 +471,7 @@ fn held_label(paths: &[String]) -> String {
     if paths.len() <= SHOW {
         return paths.join(", ");
     }
-    format!(
-        "{}, +{}",
-        paths[..SHOW].join(", "),
-        paths.len() - SHOW
-    )
+    format!("{}, +{}", paths[..SHOW].join(", "), paths.len() - SHOW)
 }
 
 pub fn decode_source(bytes: &[u8]) -> String {
@@ -519,6 +515,8 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
     let mut rename_from: Option<String> = None;
     let mut old_no = 1u32;
     let mut new_no = 1u32;
+    let mut next_hunk = 0u32;
+    let mut hunk_no: Option<u32> = None;
     for raw_line in raw.split('\n') {
         let line = raw_line.trim_end_matches('\r');
         if line.starts_with("diff --git ") {
@@ -526,6 +524,7 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
             rename_from = None;
             old_no = 1;
             new_no = 1;
+            hunk_no = None;
             continue;
         }
         if !seen_hunk {
@@ -535,7 +534,7 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
             }
             if let Some(path) = line.strip_prefix("rename to ") {
                 if let Some(from) = rename_from.take() {
-                    push_hunk(&mut out, &format!("{from} \u{2192} {path}"));
+                    push_hunk(&mut out, &format!("{from} \u{2192} {path}"), None);
                 }
                 continue;
             }
@@ -543,7 +542,9 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
                 let (old_start, new_start, context) = parse_hunk_header(line);
                 old_no = old_start;
                 new_no = new_start;
-                push_hunk(&mut out, context);
+                hunk_no = Some(next_hunk);
+                push_hunk(&mut out, context, Some(next_hunk));
+                next_hunk = next_hunk.saturating_add(1);
                 seen_hunk = true;
             }
             continue;
@@ -552,7 +553,9 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
             let (old_start, new_start, context) = parse_hunk_header(line);
             old_no = old_start;
             new_no = new_start;
-            push_hunk(&mut out, context);
+            hunk_no = Some(next_hunk);
+            push_hunk(&mut out, context, Some(next_hunk));
+            next_hunk = next_hunk.saturating_add(1);
             continue;
         }
         if line == "\\ No newline at end of file" {
@@ -578,6 +581,7 @@ pub(crate) fn present_lines(raw: &str) -> Vec<DiffLine> {
             text: text.to_string(),
             old_no: old,
             new_no: new,
+            hunk: hunk_no,
         });
     }
     out
@@ -635,14 +639,14 @@ fn render_presented(lines: &[DiffLine]) -> String {
     text
 }
 
-fn push_hunk(out: &mut Vec<DiffLine>, context: &str) {
-    if context.is_empty() {
+fn push_hunk(out: &mut Vec<DiffLine>, context: &str, index: Option<u32>) {
+    if context.is_empty() && index.is_none() {
         if !out.is_empty() {
             out.push(gap_line());
         }
         return;
     }
-    if !out.is_empty() {
+    if !out.is_empty() && !matches!(out.last().map(|line| line.kind), Some(DiffKind::Gap)) {
         out.push(gap_line());
     }
     out.push(DiffLine {
@@ -650,6 +654,7 @@ fn push_hunk(out: &mut Vec<DiffLine>, context: &str) {
         text: context.to_string(),
         old_no: None,
         new_no: None,
+        hunk: index,
     });
 }
 
@@ -659,7 +664,125 @@ fn gap_line() -> DiffLine {
         text: String::new(),
         old_no: None,
         new_no: None,
+        hunk: None,
     }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PatchHunk {
+    pub new_start: u32,
+    pub lines: Vec<(char, String)>,
+}
+
+/// Các hunk của một unified diff, đúng thứ tự `@@`.
+pub(crate) fn diff_hunks(raw: &str) -> Vec<PatchHunk> {
+    let mut hunks = Vec::new();
+    let mut current: Option<PatchHunk> = None;
+    for raw_line in raw.split('\n') {
+        let line = raw_line.trim_end_matches('\r');
+        if line.starts_with("diff --git ") {
+            if let Some(hunk) = current.take() {
+                hunks.push(hunk);
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("@@") {
+            if let Some(hunk) = current.take() {
+                hunks.push(hunk);
+            }
+            current = Some(PatchHunk {
+                new_start: new_start_of(rest),
+                lines: Vec::new(),
+            });
+            continue;
+        }
+        let Some(hunk) = current.as_mut() else {
+            continue;
+        };
+        if line == "\\ No newline at end of file" || line.is_empty() {
+            continue;
+        }
+        let Some(kind) = line.chars().next() else {
+            continue;
+        };
+        if matches!(kind, ' ' | '+' | '-') {
+            hunk.lines.push((kind, line[1..].to_string()));
+        }
+    }
+    if let Some(hunk) = current {
+        hunks.push(hunk);
+    }
+    hunks
+}
+
+fn new_start_of(header: &str) -> u32 {
+    let Some(plus) = header.find('+') else {
+        return 0;
+    };
+    let rest = header[plus + 1..].trim_start();
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    rest[..end].parse().unwrap_or(0)
+}
+
+/// Đảo một hunk trên nội dung file đang có. Giữ kiểu xuống dòng của file đó.
+pub(crate) fn reverse_hunk(text: &str, hunk: &PatchHunk) -> Result<String, ()> {
+    let crlf = text.contains("\r\n");
+    let trailing = text.ends_with('\n');
+    let file = split_source(text);
+    let new_side: Vec<String> = hunk
+        .lines
+        .iter()
+        .filter(|(kind, _)| *kind != '-')
+        .map(|(_, body)| body.clone())
+        .collect();
+    let old_side: Vec<String> = hunk
+        .lines
+        .iter()
+        .filter(|(kind, _)| *kind != '+')
+        .map(|(_, body)| body.clone())
+        .collect();
+    let at = if new_side.is_empty() {
+        hunk.new_start as usize
+    } else {
+        hunk.new_start.saturating_sub(1) as usize
+    };
+    let end = at.checked_add(new_side.len()).ok_or(())?;
+    if end > file.len() || file[at..end] != new_side[..] {
+        return Err(());
+    }
+    let mut out = Vec::with_capacity(file.len() - new_side.len() + old_side.len());
+    out.extend_from_slice(&file[..at]);
+    out.extend(old_side);
+    out.extend_from_slice(&file[end..]);
+    Ok(join_source(&out, crlf, trailing || text.is_empty()))
+}
+
+fn split_source(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut lines: Vec<String> = text
+        .split('\n')
+        .map(|line| line.trim_end_matches('\r').to_string())
+        .collect();
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    lines
+}
+
+fn join_source(lines: &[String], crlf: bool, trailing: bool) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let sep = if crlf { "\r\n" } else { "\n" };
+    let mut out = lines.join(sep);
+    if trailing {
+        out.push_str(sep);
+    }
+    out
 }
 
 fn next_no(n: &mut u32) -> Option<u32> {
@@ -988,6 +1111,40 @@ rename to Bar.cs
             .find(|line| line.kind == DiffKind::Hunk)
             .unwrap();
         assert_eq!(hunk.text, "void Luu()");
+        assert_eq!(hunk.hunk, Some(0));
+        assert_eq!(del.hunk, Some(0));
+    }
+
+    #[test]
+    fn reverse_hunk_puts_one_section_back() {
+        let before = "alpha\nkeep\nold\n";
+        let after = "alpha\nkeep\nnew\n";
+        let raw = "\
+@@ -1,3 +1,3 @@
+ alpha
+ keep
+-old
++new
+";
+        let hunks = diff_hunks(raw);
+        assert_eq!(hunks.len(), 1);
+        assert_eq!(reverse_hunk(after, &hunks[0]).unwrap(), before);
+        let second = "\
+@@ -1,1 +1,1 @@
+-a
++b
+@@ -8,1 +8,1 @@
+-c
++d
+";
+        let both = diff_hunks(second);
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[1].new_start, 8);
+        let file = "b\n2\n3\n4\n5\n6\n7\nd\n";
+        assert_eq!(
+            reverse_hunk(file, &both[1]).unwrap(),
+            "b\n2\n3\n4\n5\n6\n7\nc\n"
+        );
     }
 
     #[test]

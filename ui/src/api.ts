@@ -15,8 +15,6 @@ export interface Snapshot {
   projectName: string;
   recent: string[];
   missing: boolean;
-  prompt: string;
-  promptRoot: string;
   gitPresent: boolean;
   bound: boolean;
   shares: string[];
@@ -30,10 +28,11 @@ export interface Snapshot {
   reachedAny: boolean;
   probed: boolean;
   outcomes: Outcome[];
-  split: number;
   ignore: string[];
   ignorePresent: string[];
   pendingAttach: boolean;
+  attachShare: string;
+  attachBackup: string;
   version: string;
 }
 
@@ -119,6 +118,12 @@ export interface DiffLine {
   text: string;
   oldNo: number | null;
   newNo: number | null;
+  hunk?: number | null;
+}
+
+export interface WorkText {
+  binary: boolean;
+  text: string;
 }
 
 export interface DiffView {
@@ -126,6 +131,7 @@ export interface DiffView {
   text: string;
   hidden: number;
   lines: DiffLine[];
+  missing: string;
 }
 
 export interface BranchInfo {
@@ -171,6 +177,7 @@ export interface AttachFile {
   path: string;
   group: string;
   take: boolean;
+  binary: boolean;
 }
 
 export interface AttachSession {
@@ -201,6 +208,8 @@ export interface ConflictFile {
   path: string;
   binary: boolean;
   group: string | null;
+  stage2: boolean;
+  stage3: boolean;
 }
 
 export interface Choice {
@@ -214,9 +223,6 @@ export const openAppRelease = () => invoke<void>("open_app_release");
 export const setLanguage = (code: string) => invoke<Record<string, string>>("set_language", { code });
 export const setAuthor = (name: string) => invoke<void>("set_author", { name });
 export const removeAuthor = (name: string) => invoke<void>("remove_author", { name });
-export const setWindow = (bounds: { x: number; y: number; width: number; height: number; maximized: boolean; split: number }) =>
-  invoke<void>("set_window", { bounds });
-export const dismissPrompt = () => invoke<void>("dismiss_prompt");
 export const pickFolder = () => invoke<string>("pick_folder");
 export const pickShare = (title: string) => invoke<string>("pick_share", { title });
 export const openProject = (path: string) => invoke<OpenResult>("open_project", { path });
@@ -244,9 +250,14 @@ export const sendPathAgain = (path: string) => invoke<void>("send_path_again", {
 export const stopPaths = (paths: string[]) => invoke<void>("stop_paths", { paths });
 export const restorePaths = (paths: string[]) => invoke<void>("restore_paths", { paths });
 export const discardFile = (path: string) => invoke<void>("discard_file", { path });
+export const discardHunk = (path: string, hunk: number) => invoke<void>("discard_hunk", { path, hunk });
+export const discardAll = () => invoke<void>("discard_all");
+export const readWorkFile = (path: string) => invoke<WorkText>("read_work_file", { path });
+export const writeWorkFile = (path: string, text: string) => invoke<void>("write_work_file", { path, text });
 export const sendCommit = (kind: string, summary: string, part: string, changed: string, reason: string) =>
   invoke<SendResult>("send_commit", { kind, summary, part, changed, reason });
 export const pushShares = (urls: string[]) => invoke<PushResult>("push_shares", { urls });
+export const shareHistory = (url: string) => invoke<HistoryRow[]>("share_history", { url });
 export const loadHistory = () => invoke<HistoryRow[]>("load_history");
 export const historyFiles = (oid: string) => invoke<WorkFile[]>("history_files", { oid });
 export const historyDiff = (oid: string, path: string, status: string) => invoke<DiffView>("history_diff", { oid, path, status });
@@ -259,8 +270,11 @@ export const pullSources = () => invoke<PullSource[]>("pull_sources");
 export const pullDiff = (path: string) => invoke<DiffView>("pull_diff", { path });
 export const applyPull = () => invoke<PullResult>("apply_pull");
 export const prepareAttach = (share: string) => invoke<AttachSession>("prepare_attach", { share });
+export const attachDiff = (path: string) => invoke<DiffView>("attach_diff", { path });
 export const resumeAttach = () => invoke<AttachSession | null>("resume_attach");
 export const setAttach = (paths: string[], take: boolean) => invoke<AttachSession>("set_attach", { paths, take });
+export const adoptAttach = () => invoke<boolean>("adopt_attach");
+export const finishAttach = () => invoke<void>("finish_attach");
 export const applyAttach = () => invoke<void>("apply_attach");
 export const cancelAttach = () => invoke<void>("cancel_attach");
 export const cancelWork = () => invoke<void>("cancel_work");
@@ -278,4 +292,5 @@ export const lockWatch = (share: string) => invoke<LockStatus>("lock_watch", { s
 export const breakLock = (share: string) => invoke<void>("break_lock", { share });
 export const createFirst = (patterns: string[]) => invoke<Outcome[]>("create_first", { patterns });
 export const conflictFiles = () => invoke<ConflictFile[]>("conflict_files");
+export const conflictDiff = (path: string, kind: string) => invoke<DiffView>("conflict_diff", { path, kind });
 export const resolveConflict = (kind: string, choices: Choice[]) => invoke<void>("resolve_conflict", { kind, choices });

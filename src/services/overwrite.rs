@@ -56,9 +56,7 @@ pub fn run(
             Err(AppError::ShareUnreachable(plan.share.clone()))
         }
         crate::model::ShareOutcome::Empty => Err(AppError::EmptyShare),
-        crate::model::ShareOutcome::Missing => {
-            Err(AppError::ShareUnreachable(plan.share.clone()))
-        }
+        crate::model::ShareOutcome::Missing => Err(AppError::ShareUnreachable(plan.share.clone())),
         crate::model::ShareOutcome::Occupied => Err(AppError::ShareOccupied(plan.share.clone())),
         crate::model::ShareOutcome::Unrelated => Err(AppError::Message("unrelated".into())),
         crate::model::ShareOutcome::Cancelled => Err(AppError::Cancelled),

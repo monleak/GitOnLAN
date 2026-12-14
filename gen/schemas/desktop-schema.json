@@ -129,6 +129,12 @@
           "markdownDescription": "Enables the add_share command without any pre-configured scope."
         },
         {
+          "description": "Enables the adopt_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-adopt-attach",
+          "markdownDescription": "Enables the adopt_attach command without any pre-configured scope."
+        },
+        {
           "description": "Enables the apply_attach command without any pre-configured scope.",
           "type": "string",
           "const": "allow-apply-attach",
@@ -139,6 +145,12 @@
           "type": "string",
           "const": "allow-apply-pull",
           "markdownDescription": "Enables the apply_pull command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the attach_diff command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-attach-diff",
+          "markdownDescription": "Enables the attach_diff command without any pre-configured scope."
         },
         {
           "description": "Enables the break_lock command without any pre-configured scope.",
@@ -165,6 +177,12 @@
           "markdownDescription": "Enables the check_app_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the conflict_diff command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conflict-diff",
+          "markdownDescription": "Enables the conflict_diff command without any pre-configured scope."
+        },
+        {
           "description": "Enables the conflict_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-conflict-files",
@@ -183,16 +201,34 @@
           "markdownDescription": "Enables the create_first command without any pre-configured scope."
         },
         {
+          "description": "Enables the discard_all command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-discard-all",
+          "markdownDescription": "Enables the discard_all command without any pre-configured scope."
+        },
+        {
           "description": "Enables the discard_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-discard-file",
           "markdownDescription": "Enables the discard_file command without any pre-configured scope."
         },
         {
+          "description": "Enables the discard_hunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-discard-hunk",
+          "markdownDescription": "Enables the discard_hunk command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dismiss_prompt command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dismiss-prompt",
           "markdownDescription": "Enables the dismiss_prompt command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the finish_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-finish-attach",
+          "markdownDescription": "Enables the finish_attach command without any pre-configured scope."
         },
         {
           "description": "Enables the gate_reply command without any pre-configured scope.",
@@ -327,6 +363,12 @@
           "markdownDescription": "Enables the push_shares command without any pre-configured scope."
         },
         {
+          "description": "Enables the read_work_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-work-file",
+          "markdownDescription": "Enables the read_work_file command without any pre-configured scope."
+        },
+        {
           "description": "Enables the remove_author command without any pre-configured scope.",
           "type": "string",
           "const": "allow-remove-author",
@@ -417,6 +459,12 @@
           "markdownDescription": "Enables the set_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the share_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-share-history",
+          "markdownDescription": "Enables the share_history command without any pre-configured scope."
+        },
+        {
           "description": "Enables the snapshot command without any pre-configured scope.",
           "type": "string",
           "const": "allow-snapshot",
@@ -453,10 +501,22 @@
           "markdownDescription": "Enables the work_diff command without any pre-configured scope."
         },
         {
+          "description": "Enables the write_work_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-write-work-file",
+          "markdownDescription": "Enables the write_work_file command without any pre-configured scope."
+        },
+        {
           "description": "Denies the add_share command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-share",
           "markdownDescription": "Denies the add_share command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the adopt_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-adopt-attach",
+          "markdownDescription": "Denies the adopt_attach command without any pre-configured scope."
         },
         {
           "description": "Denies the apply_attach command without any pre-configured scope.",
@@ -469,6 +529,12 @@
           "type": "string",
           "const": "deny-apply-pull",
           "markdownDescription": "Denies the apply_pull command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the attach_diff command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-attach-diff",
+          "markdownDescription": "Denies the attach_diff command without any pre-configured scope."
         },
         {
           "description": "Denies the break_lock command without any pre-configured scope.",
@@ -495,6 +561,12 @@
           "markdownDescription": "Denies the check_app_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the conflict_diff command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conflict-diff",
+          "markdownDescription": "Denies the conflict_diff command without any pre-configured scope."
+        },
+        {
           "description": "Denies the conflict_files command without any pre-configured scope.",
           "type": "string",
           "const": "deny-conflict-files",
@@ -513,16 +585,34 @@
           "markdownDescription": "Denies the create_first command without any pre-configured scope."
         },
         {
+          "description": "Denies the discard_all command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-discard-all",
+          "markdownDescription": "Denies the discard_all command without any pre-configured scope."
+        },
+        {
           "description": "Denies the discard_file command without any pre-configured scope.",
           "type": "string",
           "const": "deny-discard-file",
           "markdownDescription": "Denies the discard_file command without any pre-configured scope."
         },
         {
+          "description": "Denies the discard_hunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-discard-hunk",
+          "markdownDescription": "Denies the discard_hunk command without any pre-configured scope."
+        },
+        {
           "description": "Denies the dismiss_prompt command without any pre-configured scope.",
           "type": "string",
           "const": "deny-dismiss-prompt",
           "markdownDescription": "Denies the dismiss_prompt command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish_attach command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-finish-attach",
+          "markdownDescription": "Denies the finish_attach command without any pre-configured scope."
         },
         {
           "description": "Denies the gate_reply command without any pre-configured scope.",
@@ -657,6 +747,12 @@
           "markdownDescription": "Denies the push_shares command without any pre-configured scope."
         },
         {
+          "description": "Denies the read_work_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-work-file",
+          "markdownDescription": "Denies the read_work_file command without any pre-configured scope."
+        },
+        {
           "description": "Denies the remove_author command without any pre-configured scope.",
           "type": "string",
           "const": "deny-remove-author",
@@ -747,6 +843,12 @@
           "markdownDescription": "Denies the set_window command without any pre-configured scope."
         },
         {
+          "description": "Denies the share_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-share-history",
+          "markdownDescription": "Denies the share_history command without any pre-configured scope."
+        },
+        {
           "description": "Denies the snapshot command without any pre-configured scope.",
           "type": "string",
           "const": "deny-snapshot",
@@ -781,6 +883,12 @@
           "type": "string",
           "const": "deny-work-diff",
           "markdownDescription": "Denies the work_diff command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_work_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-write-work-file",
+          "markdownDescription": "Denies the write_work_file command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

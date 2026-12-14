@@ -8,6 +8,7 @@ use crate::git::{self, GitCall, LogMode, StatusEntry, classify};
 use crate::model::{AttachGroup, FileStatus};
 use crate::services::project;
 use crate::services::push::fetch_share;
+use crate::services::working_files;
 use crate::util::{self, project_join, share_ref};
 
 #[derive(Clone, Debug)]
@@ -17,6 +18,7 @@ pub struct AttachFile {
     #[allow(dead_code)]
     pub status: FileStatus,
     pub take_share: bool,
+    pub binary: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +35,7 @@ pub struct AttachSession {
     pub backup: Option<String>,
     /// Mở lại hộp sau khi app tắt giữa chừng.
     pub resumed: bool,
+    pub checked_out: Vec<String>,
     saved: Vec<SavedMeta>,
     moved: String,
 }
@@ -46,6 +49,8 @@ struct AttachMark {
     moved: String,
     #[serde(default)]
     had: Vec<String>,
+    #[serde(default)]
+    checked_out: Vec<String>,
 }
 
 pub fn prepare(ctx: &Ctx, share: &str) -> Result<AttachSession, AppError> {
@@ -109,6 +114,7 @@ fn prepare_inner(
                 backup_branch,
                 moved,
                 had,
+                checked_out: Vec::new(),
             };
             save_mark(ctx, &mark)?;
             mark
@@ -191,19 +197,58 @@ fn prepare_inner(
             return Err(err);
         }
     };
-    let files = entries
+    let mut files: Vec<AttachFile> = entries
         .into_iter()
         .filter_map(classify_entry)
         .filter(|file| file.path != ".gitignore" && file.path != ".gitattributes")
         .collect();
+    mark_binary(ctx, &mut files)?;
     Ok(AttachSession {
         share: mark.share,
         files,
         backup,
         resumed,
+        checked_out: mark.checked_out,
         saved,
         moved: mark.moved,
     })
+}
+
+/// Lấy những file chỉ có trên ổ vào thư mục. Phần còn lệch để nguyên, xử lý ở tab Đang sửa.
+/// `Ok(true)` khi thư mục đã khớp ổ, lần ghép kết thúc.
+pub fn adopt_missing(ctx: &Ctx, session: &mut AttachSession) -> Result<bool, AppError> {
+    let mut done = session.checked_out.clone();
+    for file in &session.files {
+        if file.group != AttachGroup::OnlyShare {
+            continue;
+        }
+        if done.iter().any(|path| util::same_rel(path, &file.path)) {
+            continue;
+        }
+        let output = ctx.git.run(
+            GitCall::new(["checkout", "HEAD", "--", &file.path])
+                .literal()
+                .log(LogMode::Always),
+        )?;
+        if output.code != 0 {
+            session.checked_out = done.clone();
+            let _ = persist_checked(ctx, &done);
+            return Err(classify("", &output));
+        }
+        done.push(file.path.clone());
+        session.checked_out = done.clone();
+        persist_checked(ctx, &done)?;
+    }
+    session.checked_out = done;
+    if working_files::list(ctx)?.is_empty() {
+        clear_mark(ctx);
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+pub fn complete(ctx: &Ctx) {
+    clear_mark(ctx);
 }
 
 pub fn apply(ctx: &Ctx, session: &AttachSession) -> Result<(), AppError> {
@@ -248,11 +293,83 @@ pub fn apply(ctx: &Ctx, session: &AttachSession) -> Result<(), AppError> {
     Ok(())
 }
 
+pub fn file_diff(
+    ctx: &Ctx,
+    session: &AttachSession,
+    path: &str,
+) -> Result<crate::model::DiffText, AppError> {
+    let rel = util::rel_slash(path);
+    let Some(file) = session
+        .files
+        .iter()
+        .find(|file| util::same_rel(&file.path, &rel))
+    else {
+        return Err(AppError::Message("attach".into()));
+    };
+    let missing = match file.group {
+        AttachGroup::OnlyLocal => "left",
+        AttachGroup::OnlyShare => "right",
+        AttachGroup::Both => "",
+    };
+    if file.binary {
+        let mut diff = working_files::binary_diff();
+        diff.missing = missing.to_string();
+        return Ok(diff);
+    }
+    let mut diff = match file.group {
+        AttachGroup::OnlyLocal => {
+            let project = ctx
+                .project_path()
+                .ok_or(AppError::Message("project".into()))?;
+            let bytes = std::fs::read(project_join(&project, &file.path)).unwrap_or_default();
+            working_files::plain_file(&bytes)
+        }
+        AttachGroup::OnlyShare => {
+            working_files::plain_file(&blob_at(ctx, &format!("HEAD:{}", file.path))?)
+        }
+        AttachGroup::Both => working_files::load_diff(
+            ctx,
+            vec![
+                "diff".into(),
+                "-U3".into(),
+                "HEAD".into(),
+                "--".into(),
+                file.path.clone(),
+            ],
+        )?,
+    };
+    diff.missing = missing.to_string();
+    Ok(diff)
+}
+
+fn blob_at(ctx: &Ctx, spec: &str) -> Result<Vec<u8>, AppError> {
+    let output = ctx.git.run(
+        GitCall::new(["cat-file", "blob", spec])
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 128]),
+    )?;
+    if output.code != 0 {
+        return Err(classify("", &output));
+    }
+    Ok(output.stdout)
+}
+
 pub fn cancel(ctx: &Ctx, session: &AttachSession) {
     if let Some(project) = ctx.project_path() {
         rollback(ctx, &project, &session.saved, session.backup.as_deref());
+        for rel in &session.checked_out {
+            let _ = std::fs::remove_file(project_join(&project, rel));
+        }
     }
     clear_mark(ctx);
+}
+
+fn persist_checked(ctx: &Ctx, paths: &[String]) -> Result<(), AppError> {
+    let Some(mut mark) = load_mark(ctx) else {
+        return Err(AppError::Message("attach".into()));
+    };
+    mark.checked_out = paths.to_vec();
+    save_mark(ctx, &mark)
 }
 
 fn classify_entry(entry: StatusEntry) -> Option<AttachFile> {
@@ -271,7 +388,39 @@ fn classify_entry(entry: StatusEntry) -> Option<AttachFile> {
         group,
         status,
         take_share,
+        binary: false,
     })
+}
+
+fn mark_binary(ctx: &Ctx, files: &mut [AttachFile]) -> Result<(), AppError> {
+    let output = ctx.git.run(
+        GitCall::new(["diff", "--numstat", "-z", "HEAD"])
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 1]),
+    )?;
+    if output.code > 1 {
+        return Err(classify("", &output));
+    }
+    let mut binary = Vec::new();
+    for row in output.stdout_text().split('\0') {
+        if let Some(path) = row.strip_prefix("-\t-\t") {
+            if !path.is_empty() {
+                binary.push(util::rel_slash(path));
+            }
+        }
+    }
+    let project = ctx.project_path();
+    for file in files.iter_mut() {
+        file.binary = if file.group == AttachGroup::OnlyLocal {
+            project
+                .as_ref()
+                .and_then(|root| std::fs::read(project_join(root, &file.path)).ok())
+                .is_some_and(|bytes| util::looks_binary(&bytes))
+        } else {
+            binary.iter().any(|path| util::same_rel(path, &file.path))
+        };
+    }
+    Ok(())
 }
 
 fn point_branch(ctx: &Ctx, reference: &str) -> Result<(), AppError> {
@@ -397,10 +546,15 @@ fn drop_backup(ctx: &Ctx, backup: Option<&str>) {
 fn branch_exists(ctx: &Ctx, name: &str) -> bool {
     ctx.git
         .run(
-            GitCall::new(["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")])
-                .worktree(false)
-                .log(LogMode::Silent)
-                .ok_codes(&[0, 1]),
+            GitCall::new([
+                "show-ref",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{name}"),
+            ])
+            .worktree(false)
+            .log(LogMode::Silent)
+            .ok_codes(&[0, 1]),
         )
         .map(|out| out.code == 0)
         .unwrap_or(false)
@@ -425,7 +579,8 @@ fn save_mark(ctx: &Ctx, mark: &AttachMark) -> Result<(), AppError> {
     std::fs::create_dir_all(&dir)?;
     let dest = dir.join("attach.json");
     let tmp = dir.join("attach.json.tmp");
-    let bytes = serde_json::to_vec_pretty(mark).map_err(|err| AppError::Message(err.to_string()))?;
+    let bytes =
+        serde_json::to_vec_pretty(mark).map_err(|err| AppError::Message(err.to_string()))?;
     util::atomic_write(&dest, &tmp, &bytes).map_err(|_| AppError::DataNotWritable)
 }
 

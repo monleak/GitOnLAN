@@ -20,8 +20,8 @@ use crate::services::{
     app_update, attach, branch, commit, conflict, first_commit, history, overwrite, project, pull,
     push, settings, share_lock, share_probe, share_sync, working_files,
 };
-use crate::session::{self, Prompt, Session, conflict_kind};
-use crate::util::{self, share_host};
+use crate::session::{self, Session, conflict_kind};
+use crate::util::{self, share_host, share_ref};
 use crate::{Ctx, shell};
 
 #[derive(Debug, serde::Serialize)]
@@ -93,8 +93,6 @@ pub struct Snapshot {
     project_name: String,
     recent: Vec<String>,
     missing: bool,
-    prompt: String,
-    prompt_root: String,
     git_present: bool,
     bound: bool,
     shares: Vec<String>,
@@ -108,10 +106,11 @@ pub struct Snapshot {
     reached_any: bool,
     probed: bool,
     outcomes: Vec<OutcomeView>,
-    split: f64,
     ignore: Vec<String>,
     ignore_present: Vec<String>,
     pending_attach: bool,
+    attach_share: String,
+    attach_backup: String,
     version: String,
 }
 
@@ -217,6 +216,7 @@ pub struct DiffView {
     text: String,
     hidden: usize,
     lines: Vec<DiffLine>,
+    missing: String,
 }
 
 #[derive(serde::Serialize)]
@@ -274,6 +274,7 @@ pub struct AttachFileView {
     path: String,
     group: String,
     take: bool,
+    binary: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -433,29 +434,6 @@ pub fn remove_author(session: State<'_, Session>, name: String) {
 }
 
 #[tauri::command]
-pub fn set_window(session: State<'_, Session>, bounds: settings::WindowSettings) {
-    let mut bounds = bounds;
-    if !(0.15..=0.85).contains(&bounds.split) {
-        bounds.split = 0.33;
-    }
-    if bounds.maximized {
-        let current = session.ctx.read_settings().window;
-        bounds.x = current.x;
-        bounds.y = current.y;
-        bounds.width = current.width;
-        bounds.height = current.height;
-    }
-    bounds.width = bounds.width.max(880);
-    bounds.height = bounds.height.max(460);
-    settings::set_window(&session.ctx, bounds);
-}
-
-#[tauri::command]
-pub fn dismiss_prompt(session: State<'_, Session>) {
-    *guard(&session.slots.prompt) = Prompt::None;
-}
-
-#[tauri::command]
 pub fn pick_folder() -> String {
     shell::pick_folder()
         .map(|path| path.to_string_lossy().to_string())
@@ -576,12 +554,76 @@ pub async fn restore_paths(
     .await
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkTextView {
+    binary: bool,
+    text: String,
+}
+
+#[tauri::command]
+pub async fn read_work_file(
+    session: State<'_, Session>,
+    path: String,
+) -> Result<WorkTextView, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let text = working_files::read_text(&session.ctx, &path)?;
+        Ok(WorkTextView {
+            binary: text.binary,
+            text: text.text,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn write_work_file(
+    session: State<'_, Session>,
+    path: String,
+    text: String,
+) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::write_text(&session.ctx, &path, &text)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn discard_hunk(
+    session: State<'_, Session>,
+    path: String,
+    hunk: u32,
+) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::discard_hunk(&session.ctx, &path, hunk)?;
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn discard_file(session: State<'_, Session>, path: String) -> Result<(), CmdError> {
     let session = session.inner().clone();
     block(move || {
         let _busy = mark_busy(&session.ctx);
         working_files::discard(&session.ctx, &path)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn discard_all(session: State<'_, Session>) -> Result<(), CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        working_files::discard_all(&session.ctx)?;
         Ok(())
     })
     .await
@@ -633,6 +675,31 @@ pub async fn push_shares(
         let report = push::push_listed(&session.ctx, &urls, &choice)?;
         store_watch(&session);
         Ok(push_view(&session, &report.items))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn share_history(
+    session: State<'_, Session>,
+    url: String,
+) -> Result<Vec<HistoryView>, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        if !session
+            .ctx
+            .read_config()
+            .shares
+            .iter()
+            .any(|item| item == &url)
+        {
+            return Err(CmdError::text("share"));
+        }
+        push::fetch_share(&session.ctx, &url)?;
+        let tips = history::share_tips(&session.ctx);
+        let rows = history::list_range(&session.ctx, &share_ref(&url), &tips)?;
+        Ok(rows.iter().map(history_view).collect())
     })
     .await
 }
@@ -825,6 +892,22 @@ pub async fn prepare_attach(
 }
 
 #[tauri::command]
+pub async fn attach_diff(session: State<'_, Session>, path: String) -> Result<DiffView, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let Some(current) = guard(&session.slots.attach).clone() else {
+            return Err(CmdError::text("attach"));
+        };
+        Ok(diff_view(&attach::file_diff(
+            &session.ctx,
+            &current,
+            &path,
+        )?))
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn set_attach(
     session: State<'_, Session>,
     paths: Vec<String>,
@@ -836,10 +919,42 @@ pub fn set_attach(
     };
     for file in &mut current.files {
         if paths.iter().any(|path| util::same_rel(path, &file.path)) {
-            file.take_share = take;
+            let allowed = match file.group {
+                crate::model::AttachGroup::OnlyLocal => !take,
+                crate::model::AttachGroup::OnlyShare => take,
+                crate::model::AttachGroup::Both => true,
+            };
+            if allowed {
+                file.take_share = take;
+            }
         }
     }
     Ok(attach_view(current))
+}
+
+#[tauri::command]
+pub async fn adopt_attach(session: State<'_, Session>) -> Result<bool, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        let _busy = mark_busy(&session.ctx);
+        let Some(mut current) = guard(&session.slots.attach).clone() else {
+            return Err(CmdError::text("attach"));
+        };
+        let done = attach::adopt_missing(&session.ctx, &mut current)?;
+        if done {
+            *guard(&session.slots.attach) = None;
+        } else {
+            *guard(&session.slots.attach) = Some(current);
+        }
+        Ok(done)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn finish_attach(session: State<'_, Session>) {
+    attach::complete(&session.ctx);
+    let _ = session::take_attach(&session);
 }
 
 #[tauri::command]
@@ -1084,8 +1199,27 @@ pub async fn conflict_files(
                 path: file.path,
                 binary: file.binary,
                 group: file.group,
+                stage2: file.stage2,
+                stage3: file.stage3,
             })
             .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn conflict_diff(
+    session: State<'_, Session>,
+    path: String,
+    kind: String,
+) -> Result<DiffView, CmdError> {
+    let session = session.inner().clone();
+    block(move || {
+        Ok(diff_view(&conflict::file_diff(
+            &session.ctx,
+            &path,
+            conflict_kind(&kind),
+        )?))
     })
     .await
 }
@@ -1136,8 +1270,10 @@ fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> 
             }
             session::clear_cache(session);
             project::bind(&session.ctx, &path)?;
-            session.slots.missing.store(false, Ordering::SeqCst);
-            *guard(&session.slots.prompt) = Prompt::None;
+            session
+                .slots
+                .missing
+                .store(false, std::sync::atomic::Ordering::SeqCst);
             try_resume_attach(session);
             let kind = if matches!(other, project::FolderKind::HasCommit) {
                 "ready"
@@ -1153,7 +1289,8 @@ fn open_project_at(session: &Session, path: &str) -> Result<OpenView, CmdError> 
 }
 
 fn try_resume_attach(session: &Session) {
-    if guard(&session.slots.attach).is_some() {
+    let pending = guard(&session.slots.attach).is_some();
+    if pending {
         return;
     }
     match attach::resume(&session.ctx) {
@@ -1202,6 +1339,11 @@ fn prepare_welcome(ctx: &Ctx) -> Result<AttachSession, CmdError> {
     }
 }
 
+fn settle_attach(session: &Session) {
+    attach::complete(&session.ctx);
+    let _ = session::take_attach(session);
+}
+
 fn send_now(
     app: &AppHandle,
     session: &Session,
@@ -1221,6 +1363,9 @@ fn send_now(
         })?;
         let items = report.push.map(|push| push.items).unwrap_or_default();
         let view = push_view(session, &items);
+        if report.committed {
+            settle_attach(session);
+        }
         return Ok(SendView {
             branch: report.branch,
             pushed: false,
@@ -1238,6 +1383,7 @@ fn send_now(
     let message = commit::preview_message(&session.ctx, kind, summary, part, changed, reason);
     commit::commit_index(&session.ctx, &session.ctx.author(), &message)?;
     emit_committed(app);
+    settle_attach(session);
     Ok(SendView {
         branch: repo.branch,
         pushed: false,
@@ -1256,11 +1402,6 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
         working_files::list(&session.ctx).unwrap_or_default()
     } else {
         Vec::new()
-    };
-    let (prompt, prompt_root) = match &*guard(&session.slots.prompt) {
-        Prompt::None => ("none".to_string(), String::new()),
-        Prompt::GitFile => ("git-file".to_string(), String::new()),
-        Prompt::Nested(root) => ("nested".to_string(), root.to_string_lossy().to_string()),
     };
     let hide = repo_info.missing_main;
     let watch = guard(&session.slots.watch);
@@ -1291,10 +1432,37 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
             )
         };
     drop(watch);
-    let project_path = settings.project_path.clone();
+    let project_path = session
+        .ctx
+        .project_path()
+        .map(|path| path.to_string_lossy().to_string())
+        .unwrap_or_else(|| settings.project_path.clone());
     let project_name = std::path::Path::new(&project_path)
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    // Một mutex không khoá lại được. Guard phải thả trước biểu thức sau, không để trong cùng một struct.
+    let (pending_attach, attach_share, attach_backup) = {
+        let slot = guard(&session.slots.attach);
+        (
+            slot.is_some(),
+            slot.as_ref()
+                .map(|item| item.share.clone())
+                .unwrap_or_default(),
+            slot.as_ref()
+                .and_then(|item| item.backup.clone())
+                .unwrap_or_default(),
+        )
+    };
+    let outcomes = guard(&session.slots.outcomes)
+        .iter()
+        .map(|(url, outcome)| outcome_view(url, outcome))
+        .collect();
+    let bound = session.ctx.git.project().is_some();
+    let ignore_present = session
+        .ctx
+        .project_path()
+        .map(|path| first_commit::present_patterns(&path, IGNORE_PATTERNS))
         .unwrap_or_default();
     Ok(Snapshot {
         strings: strings.entries().clone(),
@@ -1303,12 +1471,13 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
         author: settings.last_author,
         project_name,
         recent: settings.recent_projects,
-        missing: session.slots.missing.load(Ordering::SeqCst),
-        prompt,
-        prompt_root,
+        missing: session
+            .slots
+            .missing
+            .load(std::sync::atomic::Ordering::SeqCst),
         git_present: session.ctx.paths.git_present(),
-        bound: session.ctx.git.project().is_some(),
-        shares: if session.ctx.git.project().is_some() {
+        bound,
+        shares: if bound {
             session.ctx.read_config().shares
         } else {
             Vec::new()
@@ -1334,23 +1503,15 @@ fn build_snapshot(session: &Session) -> Result<Snapshot, CmdError> {
         watch_when,
         reached_any,
         probed,
-        outcomes: guard(&session.slots.outcomes)
-            .iter()
-            .map(|(url, outcome)| outcome_view(url, outcome))
-            .collect(),
-        split: settings.window.split,
+        outcomes,
         ignore: IGNORE_PATTERNS
             .iter()
             .map(|item| (*item).to_string())
             .collect(),
-        ignore_present: session
-            .ctx
-            .project_path()
-            .map(|path| first_commit::present_patterns(&path, IGNORE_PATTERNS))
-            .unwrap_or_default(),
-        pending_attach: guard(&session.slots.attach)
-            .as_ref()
-            .is_some_and(|item| item.resumed),
+        ignore_present,
+        pending_attach,
+        attach_share,
+        attach_backup,
         project_path,
         version: app_update::VERSION.to_string(),
     })
@@ -1460,6 +1621,7 @@ fn diff_view(diff: &DiffText) -> DiffView {
         text: diff.text.clone(),
         hidden: diff.hidden_lines,
         lines: diff.lines.clone(),
+        missing: diff.missing.clone(),
     }
 }
 
@@ -1504,6 +1666,7 @@ fn attach_view(session: &AttachSession) -> AttachView {
                 }
                 .to_string(),
                 take: file.take_share,
+                binary: file.binary,
             })
             .collect(),
     }

@@ -1,8 +1,11 @@
+import { glyph } from "./icons";
+
 export interface CodeLine {
   kind: string;
   text: string;
   oldNo: number | null;
   newNo: number | null;
+  hunk?: number | null;
 }
 
 interface Tok {
@@ -46,7 +49,7 @@ interface Slot {
 }
 
 type Band =
-  | { t: "hunk"; text: string }
+  | { t: "hunk"; text: string; hunk: number | null }
   | { t: "gap" }
   | { t: "more"; text: string }
   | { t: "pair"; left: Slot | null; right: Slot | null };
@@ -57,14 +60,17 @@ interface Spec {
   more: string;
   labels: DiffLabels;
   mode: "" | "one" | "split";
+  lock: "" | "one";
+  hunkLabel: string;
+  onHunk?: (index: number) => void;
 }
 
 const specs = new Map<HTMLElement, Spec>();
 const watches = new Map<HTMLElement, ResizeObserver>();
 const pending = new Set<HTMLElement>();
 
-export function mountCode(host: HTMLElement, lines: CodeLine[], path: string, more: string, labels: DiffLabels) {
-  specs.set(host, { lines, path, more, labels, mode: "" });
+export function mountCode(host: HTMLElement, lines: CodeLine[], path: string, more: string, labels: DiffLabels, lock: "" | "one" = "", hunkLabel = "", onHunk?: (index: number) => void) {
+  specs.set(host, { lines, path, more, labels, mode: "", lock, hunkLabel, onHunk });
   pending.add(host);
   if (host.isConnected) flushCode();
   else requestAnimationFrame(() => flushCode());
@@ -100,7 +106,7 @@ export function flushCode() {
 function paintCode(host: HTMLElement, force: boolean) {
   const spec = specs.get(host);
   if (!spec || !host.isConnected) return;
-  const split = spec.mode === "split" ? host.clientWidth >= SPLIT_LEAVE : host.clientWidth >= SPLIT_ENTER;
+  const split = spec.lock !== "one" && (spec.mode === "split" ? host.clientWidth >= SPLIT_LEAVE : host.clientWidth >= SPLIT_ENTER);
   const mode = split ? "split" : "one";
   if (!force && spec.mode === mode) return;
   const top = readTop(host);
@@ -109,7 +115,7 @@ function paintCode(host: HTMLElement, force: boolean) {
   host.classList.toggle("is-split", split);
   const key = host.dataset.scroll || host.dataset.scrollKey || "";
   if (key) host.dataset.scrollKey = key;
-  host.replaceChildren(split ? renderSplit(spec.lines, spec.path, spec.more, spec.labels) : renderCode(spec.lines, spec.path, spec.more));
+  host.replaceChildren(split ? renderSplit(spec) : renderCode(spec));
   if (split) {
     if (key) delete host.dataset.scroll;
     const before = host.querySelector<HTMLElement>(".code-side.before .side-body");
@@ -161,43 +167,46 @@ function wireSync(before: HTMLElement, after: HTMLElement) {
   }, { passive: false });
 }
 
-export function renderCode(lines: CodeLine[], path: string, more: string) {
+function renderCode(spec: Spec) {
   const view = document.createElement("div");
   view.className = "codeview";
-  const marks = wordMarks(lines);
-  const family = familyOf(path);
-  const ext = extension(path);
+  const marks = wordMarks(spec.lines);
+  const family = familyOf(spec.path);
+  const ext = extension(spec.path);
   const carry = { v: "none" as Carry };
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
+  for (let index = 0; index < spec.lines.length; index += 1) {
+    const line = spec.lines[index];
     if (line.kind === "gap") {
       appendGap(view);
       carry.v = "none";
       continue;
     }
     if (line.kind === "hunk") {
-      appendHunk(view, line.text, true);
+      appendHunk(view, line.text, true, line.hunk ?? null, spec.hunkLabel, spec.onHunk);
       carry.v = "none";
       continue;
     }
     appendCodeRow(view, line, index, marks, family, ext, carry, "one");
   }
-  if (more) appendHunk(view, more, false);
+  if (spec.more) appendHunk(view, spec.more, false, null, "", undefined);
   return view;
 }
 
-function renderSplit(lines: CodeLine[], path: string, more: string, labels: DiffLabels) {
+function renderSplit(spec: Spec) {
   const view = document.createElement("div");
   view.className = "codeview split";
-  const marks = wordMarks(lines);
-  const family = familyOf(path);
-  const ext = extension(path);
-  const rows = bands(lines, more);
-  view.append(sideColumn("before", labels.before, rows, marks, family, ext, "old"), sideColumn("after", labels.after, rows, marks, family, ext, "new"));
+  const marks = wordMarks(spec.lines);
+  const family = familyOf(spec.path);
+  const ext = extension(spec.path);
+  const rows = bands(spec.lines, spec.more);
+  view.append(
+    sideColumn("before", spec.labels.before, rows, marks, family, ext, "old", "", undefined),
+    sideColumn("after", spec.labels.after, rows, marks, family, ext, "new", spec.hunkLabel, spec.onHunk),
+  );
   return view;
 }
 
-function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new") {
+function sideColumn(name: string, label: string, rows: Band[], marks: Map<number, Array<[number, number]>>, family: Family, ext: string, side: "old" | "new", hunkLabel: string, onHunk?: (index: number) => void) {
   const column = document.createElement("div");
   column.className = `code-side ${name}`;
   const cap = document.createElement("div");
@@ -209,12 +218,12 @@ function sideColumn(name: string, label: string, rows: Band[], marks: Map<number
   const carry = { v: "none" as Carry };
   for (const row of rows) {
     if (row.t === "hunk") {
-      appendHunk(body, row.text, true);
+      appendHunk(body, row.text, true, row.hunk, hunkLabel, onHunk);
       carry.v = "none";
       continue;
     }
     if (row.t === "more") {
-      appendHunk(body, row.text, false);
+      appendHunk(body, row.text, false, null, "", undefined);
       carry.v = "none";
       continue;
     }
@@ -244,7 +253,7 @@ function bands(lines: CodeLine[], more: string) {
       continue;
     }
     if (line.kind === "hunk") {
-      out.push({ t: "hunk", text: line.text });
+      out.push({ t: "hunk", text: line.text, hunk: line.hunk ?? null });
       index += 1;
       continue;
     }
@@ -302,12 +311,29 @@ function appendPad(parent: HTMLElement) {
   parent.append(row);
 }
 
-function appendHunk(parent: HTMLElement, text: string, mark: boolean) {
+function appendHunk(parent: HTMLElement, text: string, mark: boolean, hunk: number | null, hunkLabel: string, onHunk?: (index: number) => void) {
   const row = document.createElement("div");
   row.className = "code-row hunk";
   const label = document.createElement("span");
   label.textContent = mark ? (text ? `… ${text}` : "…") : text;
   row.append(label);
+  if (onHunk && hunk != null && hunkLabel) {
+    const drop = document.createElement("button");
+    drop.type = "button";
+    drop.className = "hunk-btn icon-only has-ico";
+    drop.title = hunkLabel;
+    drop.setAttribute("aria-label", hunkLabel);
+    const mark = document.createElement("span");
+    mark.className = "ico";
+    mark.innerHTML = glyph("undo");
+    drop.append(mark);
+    drop.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onHunk(hunk);
+    });
+    row.append(drop);
+  }
   parent.append(row);
 }
 

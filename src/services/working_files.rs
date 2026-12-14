@@ -32,6 +32,9 @@ pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     else {
         return Ok(());
     };
+    if is_unmerged(entry.x, entry.y) {
+        return Err(AppError::Conflict);
+    }
     util::require_writable_files(&project, &[rel.clone()])?;
     let src = project_join(&project, &rel);
     if entry.x == b'?' || entry.y == b'?' {
@@ -57,6 +60,200 @@ pub fn discard(ctx: &Ctx, path: &str) -> Result<(), AppError> {
     }
 }
 
+/// Bỏ mọi thay đổi chưa lưu (trừ file đang trùng). Bản đang có chép vào `data\bo-qua`.
+pub fn discard_all(ctx: &Ctx) -> Result<(), AppError> {
+    git::require_writable(&ctx.git)?;
+    let project = ctx
+        .project_path()
+        .ok_or(AppError::Message("project".into()))?;
+    let entries = git::status_entries(&ctx.git)?;
+    let mut paths = Vec::new();
+    for entry in &entries {
+        if is_gitonlan(&entry.path) || is_unmerged(entry.x, entry.y) {
+            continue;
+        }
+        paths.push(util::rel_slash(&entry.path));
+    }
+    if paths.is_empty() {
+        return Ok(());
+    }
+    util::require_writable_files(&project, &paths)?;
+    for path in paths {
+        discard(ctx, &path)?;
+    }
+    Ok(())
+}
+
+pub struct WorkText {
+    pub binary: bool,
+    pub text: String,
+}
+
+pub fn read_text(ctx: &Ctx, path: &str) -> Result<WorkText, AppError> {
+    let project = project_of(ctx)?;
+    let rel = editable_rel(&project, path)?;
+    let full = project_join(&project, &rel);
+    if full.is_dir() {
+        return Err(AppError::StopMissing);
+    }
+    if !full.is_file() {
+        return Ok(WorkText {
+            binary: false,
+            text: String::new(),
+        });
+    }
+    let bytes = std::fs::read(&full).unwrap_or_default();
+    if util::looks_binary(&bytes) {
+        return Ok(WorkText {
+            binary: true,
+            text: String::new(),
+        });
+    }
+    Ok(WorkText {
+        binary: false,
+        text: util::decode_source(&bytes).replace("\r\n", "\n").replace('\r', "\n"),
+    })
+}
+
+pub fn write_text(ctx: &Ctx, path: &str, text: &str) -> Result<(), AppError> {
+    git::require_writable(&ctx.git)?;
+    let project = project_of(ctx)?;
+    let rel = editable_rel(&project, path)?;
+    util::require_writable_files(&project, &[rel.clone()])?;
+    let full = project_join(&project, &rel);
+    if full.is_dir() {
+        return Err(AppError::StopMissing);
+    }
+    let original = if full.is_file() {
+        std::fs::read(&full).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    if util::looks_binary(&original) {
+        return Err(AppError::Hunk);
+    }
+    let bytes = encode_edited(text, &original);
+    let name = full
+        .file_name()
+        .map(|item| item.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".into());
+    let tmp = full.with_file_name(format!(".{name}.gitonlan.tmp"));
+    util::atomic_write(&full, &tmp, &bytes)?;
+    Ok(())
+}
+
+/// Đưa một hunk của `git diff HEAD` về đúng bản đã lưu. Bản đang có được chép vào `data\bo-qua`.
+pub fn discard_hunk(ctx: &Ctx, path: &str, index: u32) -> Result<(), AppError> {
+    git::require_writable(&ctx.git)?;
+    let project = project_of(ctx)?;
+    let rel = util::rel_slash(path);
+    let entries = git::status_entries(&ctx.git)?;
+    let Some(entry) = entries
+        .iter()
+        .find(|entry| util::same_rel(&entry.path, &rel))
+    else {
+        return Ok(());
+    };
+    if is_unmerged(entry.x, entry.y) {
+        return Err(AppError::Conflict);
+    }
+    util::require_writable_files(&project, &[rel.clone()])?;
+    let output = ctx.git.run(
+        GitCall::new([
+            "diff",
+            "-U3",
+            "--no-color",
+            "--no-ext-diff",
+            "HEAD",
+            "--",
+            &rel,
+        ])
+        .literal()
+        .log(LogMode::Silent)
+        .ok_codes(&[0, 1]),
+    )?;
+    if output.code > 1 {
+        return Err(classify("", &output));
+    }
+    let raw = util::decode_source(&output.stdout);
+    if raw.lines().any(|line| line.starts_with("Binary files ")) {
+        return Err(AppError::Hunk);
+    }
+    let hunks = util::diff_hunks(&raw);
+    let Some(hunk) = hunks.get(index as usize) else {
+        return Err(AppError::Hunk);
+    };
+    let src = project_join(&project, &rel);
+    let original = if src.is_file() {
+        std::fs::read(&src).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    if util::looks_binary(&original) {
+        return Err(AppError::Hunk);
+    }
+    let text = util::decode_source(&original);
+    let next = util::reverse_hunk(&text, hunk).map_err(|_| AppError::Hunk)?;
+    if src.is_file() {
+        let dest = util::aside_path(&ctx.paths, &rel);
+        util::copy_file_to(&src, &dest)?;
+    }
+    if next.is_empty() && (entry.x == b'?' || entry.y == b'?') {
+        if src.exists() {
+            std::fs::remove_file(&src)?;
+        }
+        return Ok(());
+    }
+    let mut bytes = next.into_bytes();
+    if original.starts_with(&[0xEF, 0xBB, 0xBF]) && !bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        let mut with = vec![0xEF, 0xBB, 0xBF];
+        with.extend(bytes);
+        bytes = with;
+    }
+    let name = src
+        .file_name()
+        .map(|item| item.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".into());
+    let tmp = src.with_file_name(format!(".{name}.gitonlan.tmp"));
+    util::atomic_write(&src, &tmp, &bytes)?;
+    Ok(())
+}
+
+fn is_unmerged(x: u8, y: u8) -> bool {
+    x == b'U' || y == b'U' || (x == b'A' && y == b'A') || (x == b'D' && y == b'D')
+}
+
+fn editable_rel(project: &std::path::Path, path: &str) -> Result<String, AppError> {
+    let rel = util::rel_slash(path);
+    if rel.is_empty()
+        || rel == ".git"
+        || rel.starts_with(".git/")
+        || rel == ".gitonlan"
+        || rel.starts_with(".gitonlan/")
+    {
+        return Err(AppError::StopProtected);
+    }
+    let full = project_join(project, &rel);
+    if !full.starts_with(project) {
+        return Err(AppError::StopOutside);
+    }
+    Ok(rel)
+}
+
+fn encode_edited(text: &str, original: &[u8]) -> Vec<u8> {
+    let crlf = original.windows(2).any(|pair| pair == b"\r\n");
+    let mut body = text.replace("\r\n", "\n").replace('\r', "\n");
+    if crlf {
+        body = body.replace('\n', "\r\n");
+    }
+    let mut out = Vec::new();
+    if original.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    }
+    out.extend(body.as_bytes());
+    out
+}
+
 pub fn diff_work(ctx: &Ctx, path: &str, status: FileStatus) -> Result<DiffText, AppError> {
     let rel = util::rel_slash(path);
     if status == FileStatus::Added {
@@ -76,6 +273,7 @@ pub fn diff_work(ctx: &Ctx, path: &str, status: FileStatus) -> Result<DiffText, 
                         text: line.to_string(),
                         old_no: None,
                         new_no: Some((index as u32).saturating_add(1)),
+                        hunk: None,
                     })
                     .collect();
                 return Ok(text_diff(lines));
@@ -106,13 +304,34 @@ pub fn load_diff(ctx: &Ctx, args: Vec<String>) -> Result<DiffText, AppError> {
     Ok(text_diff(util::present_lines(&decoded)))
 }
 
-fn binary_diff() -> DiffText {
+pub(crate) fn binary_diff() -> DiffText {
     DiffText {
         binary: true,
         text: String::new(),
         hidden_lines: 0,
         lines: Vec::new(),
+        missing: String::new(),
     }
+}
+
+/// Nội dung một phía, không đánh dấu thêm hay mất.
+pub(crate) fn plain_file(bytes: &[u8]) -> DiffText {
+    if util::looks_binary(bytes) {
+        return binary_diff();
+    }
+    let text = util::decode_source(bytes);
+    let lines = text
+        .lines()
+        .enumerate()
+        .map(|(index, line)| DiffLine {
+            kind: DiffKind::Ctx,
+            text: line.to_string(),
+            old_no: None,
+            new_no: Some((index as u32).saturating_add(1)),
+            hunk: None,
+        })
+        .collect();
+    text_diff(lines)
 }
 
 fn text_diff(lines: Vec<DiffLine>) -> DiffText {
@@ -122,6 +341,7 @@ fn text_diff(lines: Vec<DiffLine>) -> DiffText {
         text,
         hidden_lines: hidden,
         lines,
+        missing: String::new(),
     }
 }
 

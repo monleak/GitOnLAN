@@ -68,8 +68,6 @@ impl Ctx {
     }
 
     pub fn project_path(&self) -> Option<std::path::PathBuf> {
-        let path = self.read_settings().project_path;
-        let path = std::path::PathBuf::from(path);
-        if path.is_dir() { Some(path) } else { None }
+        self.git.project().filter(|path| path.is_dir())
     }
 }

@@ -177,11 +177,11 @@ Lưu trên `main` chỉ dừng khi ổ tới được, chung gốc, và có comm
 - **Cho:** Thư mục đã có .git nhưng HEAD chưa trỏ commit.
 - **Kỳ vọng:** Màn bắt đầu. Tạo bản gốc và ghép dùng .git đó, không init lần hai. Nhánh đầu là main.
 
-#### M4. Đường dẫn cũ mất, thư mục đã chuyển
+#### M4. Thư mục đã chuyển chỗ
 
 - **Pri / lớp / test:** P1 · Service · Chưa
-- **Cho:** projectPath không còn. Rồi chọn thư mục đã đổi tên, .git và .gitonlan đi theo.
-- **Kỳ vọng:** Màn bắt đầu kèm câu không thấy chỗ cũ. Chọn vị trí mới thì vào ba tab, lịch sử và danh sách ổ còn.
+- **Cho:** Mở app. Chọn thư mục đã đổi tên, .git và .gitonlan đi theo.
+- **Kỳ vọng:** Chọn vị trí mới thì vào ba tab, lịch sử và danh sách ổ còn.
 
 #### M5. Đổi qua lại hai thư mục
 

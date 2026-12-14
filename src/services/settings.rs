@@ -20,41 +20,10 @@ pub struct Settings {
     pub project_path: String,
     #[serde(default, rename = "recentProjects")]
     pub recent_projects: Vec<String>,
-    #[serde(default)]
-    pub window: WindowSettings,
 }
 
 fn default_language() -> String {
     "vi".into()
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct WindowSettings {
-    #[serde(default = "unset")]
-    pub x: i32,
-    #[serde(default = "unset")]
-    pub y: i32,
-    #[serde(default = "default_width")]
-    pub width: i32,
-    #[serde(default = "default_height")]
-    pub height: i32,
-    #[serde(default)]
-    pub maximized: bool,
-    #[serde(default = "default_split")]
-    pub split: f64,
-}
-
-fn unset() -> i32 {
-    i32::MIN
-}
-fn default_width() -> i32 {
-    1100
-}
-fn default_height() -> i32 {
-    720
-}
-fn default_split() -> f64 {
-    0.33
 }
 
 impl Default for Settings {
@@ -65,20 +34,6 @@ impl Default for Settings {
             last_author: String::new(),
             project_path: String::new(),
             recent_projects: Vec::new(),
-            window: WindowSettings::default(),
-        }
-    }
-}
-
-impl Default for WindowSettings {
-    fn default() -> Self {
-        Self {
-            x: i32::MIN,
-            y: i32::MIN,
-            width: 1100,
-            height: 720,
-            maximized: false,
-            split: 0.33,
         }
     }
 }
@@ -102,6 +57,9 @@ pub fn save(paths: &AppPaths, settings: &Settings) -> Result<(), AppError> {
 pub fn prune_recent(ctx: &Ctx) {
     ctx.update_settings(|slot| {
         slot.recent_projects.retain(|path| Path::new(path).is_dir());
+        if !slot.project_path.is_empty() && !Path::new(&slot.project_path).is_dir() {
+            // Giữ đường dẫn để màn bắt đầu báo thiếu thư mục.
+        }
     });
 }
 
@@ -146,10 +104,6 @@ pub fn remove_author(ctx: &Ctx, name: &str) {
 
 pub fn set_language(ctx: &Ctx, language: Language) {
     ctx.update_settings(|slot| slot.language = language.code().into());
-}
-
-pub fn set_window(ctx: &Ctx, window: WindowSettings) {
-    ctx.update_settings(|slot| slot.window = window);
 }
 
 fn same_folder(left: &str, right: &str) -> bool {

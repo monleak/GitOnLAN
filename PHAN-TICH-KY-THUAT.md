@@ -72,16 +72,13 @@ Ghi bằng cách viết `settings.json.tmp` rồi `MoveFileExW` với `MOVEFILE_
   "authors": ["Nguyễn Văn A"],
   "lastAuthor": "Nguyễn Văn A",
   "projectPath": "D:\\ChuongTrinh\\QuanLy",
-  "recentProjects": ["D:\\ChuongTrinh\\QuanLy", "D:\\ChuongTrinh\\KhoHang"],
-  "window": { "x": 120, "y": 80, "width": 1100, "height": 720, "maximized": false, "split": 0.33 }
+  "recentProjects": ["D:\\ChuongTrinh\\QuanLy", "D:\\ChuongTrinh\\KhoHang"]
 }
 ```
 
-`language` là `vi`, `zh-CN`, hoặc `en`. `authors` tối đa 10 tên, tên vừa dùng đưa lên đầu.
+`language` là `vi`, `zh-CN`, hoặc `en`. `authors` tối đa 10 tên, tên vừa dùng đưa lên đầu. `lastAuthor` là tên đang chọn.
 
-`projectPath` là thư mục chương trình đang mở. `recentProjects` là các thư mục đã mở, tối đa 10, thư mục vừa mở đưa lên đầu. Thư mục không còn trên máy thì bỏ khỏi danh sách lúc mở app. Repo Git không ghi `core.worktree`. Mọi lệnh nhận đường dẫn thư mục chương trình qua `--work-tree`.
-
-`window` là cỡ cửa sổ tính ở tỉ lệ 100%, và tỉ lệ vạch chia danh sách với diff.
+`projectPath` là thư mục chương trình đang mở. `recentProjects` là các thư mục đã mở, tối đa 10, thư mục vừa mở đưa lên đầu. Thư mục không còn trên máy thì bỏ khỏi danh sách lúc mở app. App không nhớ cỡ cửa sổ: mở ở 1100×720, giữa màn hình. Vạch chia danh sách với diff mặc định một phần ba, chỉ giữ trong phiên. Repo Git không ghi `core.worktree`. Mọi lệnh nhận đường dẫn thư mục chương trình qua `--work-tree`.
 
 Khi mở app:
 
@@ -299,7 +296,7 @@ Với thư mục có `.git`, app làm tiếp theo thứ tự:
 4. Có `MERGE_HEAD`: một lần gộp đang dở, dải trạng thái mời mở lại màn [Trùng file](#trùng-file). Có `refs/gitonlan/pull-stash`: lần lấy về trước còn dở, chạy tiếp theo mục [Lấy bản về](#lấy-bản-về).
 5. Có `refs/gitonlan/revert`: app đã bắt đầu một lần hoàn commit. Xử lý theo mục [Nhánh, lịch sử, hoàn commit](#nhánh-lịch-sử-hoàn-commit). Mục đó cũng nói `REVERT_HEAD` nào là của app.
 
-Thư mục có `.gitonlan\attach.json`, dù có `.git` hay chưa, là lần ghép trước còn dở. App mở lại hộp ghép theo mục [Ghép máy khác](#ghép-máy-khác).
+Thư mục có `.gitonlan\attach.json`, dù có `.git` hay chưa, là lần ghép trước còn dở. App vào tab Đang sửa theo mục [Ghép máy khác](#ghép-máy-khác).
 
 App không sửa gì khác trong `.git` có sẵn: không đổi `config`, không đụng remote, hook, stash, và các nhánh khác của người dùng.
 
@@ -322,8 +319,9 @@ Repo bare trên ổ đã có lịch sử. Thư mục chương trình đã có fi
 3. `git reset --mixed <ref ổ>`
 4. Thư mục đã có `.gitignore` hoặc `.gitattributes` thì chuyển bản đó vào `data\bo-qua`. Rồi `git checkout <ref ổ> -- .gitignore .gitattributes`.
 5. `git status --porcelain -z --untracked-files=all`
+6. File trạng thái `D`: `git checkout HEAD -- <đường dẫn>`. Đó là file chỉ có trên ổ. File `M` và `??` để nguyên.
 
-Bước 3 trỏ `main` và index theo ổ chung, không sửa file trong thư mục chương trình. Bước 4 phải chạy trước bước 5: Git chỉ đọc `.gitignore` trong thư mục, không đọc từ index. Thiếu bước 4 thì `bin/` và `obj/` hiện ra là file chỉ có trên máy này.
+Bước 3 trỏ `main` và index theo ổ chung, không sửa file trong thư mục chương trình. Bước 4 phải chạy trước bước 5: Git chỉ đọc `.gitignore` trong thư mục, không đọc từ index. Thiếu bước 4 thì `bin/` và `obj/` hiện ra là file chỉ có trên máy này. Bước 6 chạy sau bước 5. Xong thì mở tab Đang sửa. `attach.json` còn cho tới khi người dùng lưu, bấm **Xong ghép** khi không còn thay đổi, hoặc **Huỷ ghép**.
 
 Bước 5 ra ba nhóm:
 
@@ -333,11 +331,13 @@ Bước 5 ra ba nhóm:
 | `D` | Chỉ có trên ổ chung |
 | `M` | Hai bên đều có, nội dung khác |
 
-Giữ bản máy này thì để nguyên thư mục. Dùng bản trên ổ với file `M` hoặc `D` thì `git checkout` đúng đường dẫn đó từ `<ref ổ>`. File `??` mà chọn dùng bản trên ổ thì chuyển vào `data\bo-qua`. Phần còn lệch index là thay đổi chưa gửi. Người dùng commit bằng form rồi đẩy.
+Giữ bản máy này thì để nguyên thư mục. Dùng bản trên ổ với file `M` thì `git checkout` đúng đường dẫn đó từ `<ref ổ>`. File `D` đã là dùng bản trên ổ, không chọn giữ bản máy. File `??` đã là giữ bản máy, không chọn dùng bản trên ổ và không chuyển vào `data\bo-qua`. **Tôi đã sửa tay xong** cũng để nguyên thư mục: người dùng đã sửa file chữ trên đĩa. Phần còn lệch index là thay đổi chưa gửi. Người dùng commit bằng form rồi đẩy.
+
+Nội dung file `M`: `git diff -U3 HEAD -- <đường dẫn>`. Cột trái là bản trên ổ, vì `HEAD` đang là `<ref ổ>`. Cột phải là bản trên máy. File `??` đọc thẳng từ thư mục, một cột, không đánh dấu thêm. File `D` đọc `git cat-file blob HEAD:<đường dẫn>`, một cột. `git diff --numstat` ra hai cột `-`, hoặc file `??` có byte `0` trong phần đầu, thì không xem từng dòng.
 
 Không hiện lại danh sách chọn của lần tạo bản gốc.
 
-Huỷ ở hộp thoại ghép: `git update-ref -d refs/heads/main` và `git read-tree --empty`, rồi đưa `.gitignore` và `.gitattributes` về như trước lúc ghép. Bản cũ lấy lại từ `data\bo-qua`, file trước đó chưa có thì xoá. `.git` còn lại chưa có commit, thư mục vẫn ở màn bắt đầu. App không xoá `.git`.
+**Huỷ ghép:** `git update-ref -d refs/heads/main` và `git read-tree --empty`, rồi đưa `.gitignore` và `.gitattributes` về như trước lúc ghép. Bản cũ lấy lại từ `data\bo-qua`, file trước đó chưa có thì xoá. File vừa lấy từ ổ ở bước 6 thì xoá. `.git` còn lại chưa có commit, thư mục vẫn ở màn bắt đầu. App không xoá `.git`.
 
 **Thư mục đã có lịch sử, không chung gốc với ổ.** Chạy khi đang ở `main` và không có lần gộp nào đang dở. Thêm một bước trước bước 2:
 
@@ -345,9 +345,9 @@ Huỷ ở hộp thoại ghép: `git update-ref -d refs/heads/main` và `git read
 git branch truoc-ghep-<yyyyMMddHHmmss> main
 ```
 
-Bước 3 khi đó dời `main` sang `<ref ổ>`. Dòng lịch sử cũ nằm nguyên dưới nhánh vừa tạo. Các bước sau giữ nguyên. Huỷ thì `git reset --mixed truoc-ghep-<yyyyMMddHHmmss>` đưa `main` về chỗ cũ, rồi xoá nhánh đó và trả hai file.
+Bước 3 khi đó dời `main` sang `<ref ổ>`. Dòng lịch sử cũ nằm nguyên dưới nhánh vừa tạo. Các bước sau giữ nguyên. Huỷ thì `git reset --mixed truoc-ghep-<yyyyMMddHHmmss>` đưa `main` về chỗ cũ, xoá nhánh đó, trả hai file, và xoá các file vừa lấy từ ổ.
 
-**Lần ghép dở.** Từ bước 3 tới lúc người dùng bấm **Tiếp tục** hoặc **Huỷ**, `main` đã theo ổ mà file chưa được chọn. App tắt trong khoảng đó thì lần mở sau phải biết để làm tiếp. Trước bước 2, và trước lệnh tạo nhánh `truoc-ghep-...`, app ghi `.gitonlan\attach.json`, cùng cách ghi với `config.json`:
+**Lần ghép dở.** Từ bước 3 tới lúc người dùng lưu, bấm **Xong ghép**, hoặc **Huỷ ghép**, `main` đã theo ổ. App tắt trong khoảng đó thì lần mở sau phải biết để làm tiếp. Trước bước 2, và trước lệnh tạo nhánh `truoc-ghep-...`, app ghi `.gitonlan\attach.json`, cùng cách ghi với `config.json`:
 
 ```json
 {
@@ -358,15 +358,15 @@ Bước 3 khi đó dời `main` sang `<ref ổ>`. Dòng lịch sử cũ nằm ng
 }
 ```
 
-`share` là ổ đang ghép. `backupBranch` chỉ có khi thư mục đã có lịch sử. `moved` là tên thư mục trong `data\bo-qua` giữ bản cũ của hai file. `had` là file nào trong hai file đã có trước lúc ghép. **Tiếp tục** chạy xong, hoặc **Huỷ** chạy xong, thì xoá file này.
+`share` là ổ đang ghép. `backupBranch` chỉ có khi thư mục đã có lịch sử. `moved` là tên thư mục trong `data\bo-qua` giữ bản cũ của hai file. `had` là file nào trong hai file đã có trước lúc ghép. `checkedOut` là các file bước 6 đã lấy từ ổ, để huỷ thì xoá. Lưu xong, **Xong ghép**, hoặc **Huỷ ghép** thì xoá file đánh dấu.
 
-Mở thư mục mà file này còn thì app mở lại hộp ghép với ổ đó và chạy lại từ bước 2:
+Mở thư mục mà file này còn thì app vào tab Đang sửa với ổ đó và chạy lại từ bước 2:
 
 - Nhánh `backupBranch` đã có thì không tạo lại.
 - Bản cũ của hai file đã nằm trong `data\bo-qua\<moved>` thì không chuyển lần nữa.
-- Không tới được ổ thì dùng `<ref ổ>` đã fetch. Chưa có ref đó thì lần ghép chưa đổi gì: app xoá file đánh dấu, không mở hộp ghép.
+- Không tới được ổ thì dùng `<ref ổ>` đã fetch. Chưa có ref đó thì lần ghép chưa đổi gì: app xoá file đánh dấu, không hiện dải ghép.
 
-**Huỷ** ở hộp mở lại chạy như trên, lấy tên nhánh và chỗ giữ hai file từ file đánh dấu.
+**Huỷ ghép** lúc mở lại chạy như trên, lấy tên nhánh, chỗ giữ hai file, và `checkedOut` từ file đánh dấu.
 
 ### Theo dõi ổ chung
 
@@ -391,6 +391,8 @@ Bỏ thay đổi của một file:
 
 - File sửa hoặc xoá: chép bản đang có, nếu còn, vào `data\bo-qua`. Rồi `git checkout HEAD -- <đường dẫn>`.
 - File mới chưa có trong lịch sử: chuyển vào `data\bo-qua`.
+
+Bỏ một đoạn: chép file vào `data\bo-qua`, rồi đảo đúng một hunk của `git diff -U3 HEAD -- <đường dẫn>` trên file trong thư mục. Sửa trên tab thì ghi thẳng nội dung vào file đó.
 
 ### Gửi hằng ngày
 
@@ -505,6 +507,8 @@ App không dựa vào `refs/stash` để biết việc dở. `.git` dùng chung 
 
 Danh sách file trùng: `git diff --name-only --diff-filter=U -z`.
 
+Xem hai bản của một file chữ khi cả hai stage còn: `git diff -U3 :2:<đường dẫn> :3:<đường dẫn>`. Cột trái là stage 2, cột phải là stage 3. Lúc gộp và lúc hoàn, stage 2 là bản của mình, stage 3 là bản kia. Sau `stash pop` thì ngược lại. Một stage không còn thì chỉ hiện phía còn lại, đọc bằng `git cat-file blob :<stage>:<đường dẫn>`, một cột, và nút phía thiếu thì tắt. `git diff --numstat` ra hai cột `-` thì không xem từng dòng.
+
 Chọn một phía là `git checkout --ours` hoặc `--theirs` cho đường dẫn đó, rồi `git add`. Phía được chọn đã xoá file thì `git rm`. Sửa tay thì người dùng sửa file trong thư mục chương trình, sau đó `git add`.
 
 Phía nào là bản của mình tuỳ theo việc đang làm:
@@ -565,6 +569,8 @@ Gộp một nhánh vào nhánh hiện tại: `git merge -m <câu gộp nhánh> <
 
 Lịch sử đọc bằng `git log` của nhánh đang đứng, lấy cả phần thân message. Mỗi ổ hiện mã commit đã fetch lúc đọc gần nhất, để thấy ổ nào đang đứng ở commit nào. Diff của một commit gộp so với cha thứ nhất.
 
+Xem lịch sử một ổ thì `git fetch` vào ref của ổ, không lấy khoá, rồi `git log` ref đó. File và diff theo mã commit, cùng lệnh với lịch sử trên máy.
+
 Hoàn một commit: điền sẵn dòng tóm tắt theo bảng message ở trên. `git revert --no-commit <mã>` rồi commit bằng form, để tên người và kiểu message không đi đường khác. Lịch sử cũ còn. Trùng file thì cùng màn trùng file. Commit có hơn một cha là commit gộp: `git revert` không nhận nếu thiếu `-m`, và hoàn một lần gộp là bỏ cả phần việc của người khác, nên app tắt việc hoàn với commit đó.
 
 `git revert --no-commit` luôn để lại `REVERT_HEAD`, có trùng hay không. Công cụ khác hoàn commit cũng để lại đúng file đó, nên chỉ nhìn `REVERT_HEAD` thì không biết lần hoàn của ai. App đánh dấu lần hoàn của mình, như với lần lấy về dở:
@@ -592,7 +598,7 @@ Service xử lý file trùng cũng từ chối khi thư mục đang dở việc 
 
 ## Giao diện và ngôn ngữ
 
-Bố cục, từng hộp thoại, và kiểu nhìn nằm ở [PHAN-TICH-THIET-KE-UI.md](PHAN-TICH-THIET-KE-UI.md). Tóm tắt: một cửa sổ không viền. Ray trái 64px có ba chỗ đang sửa, lịch sử, ổ chung, rồi ngôn ngữ. Thanh trên có tên thư mục kèm các thư mục đã mở gần đây, nhánh hiện tại, lấy về và đẩy kèm hai con số. Người sửa nằm cạnh ô tóm tắt. Tạo bản gốc và ghép chỉ hiện khi thư mục đang mở chưa có lịch sử.
+Bố cục, từng hộp thoại, và kiểu nhìn nằm ở [PHAN-TICH-THIET-KE-UI.md](PHAN-TICH-THIET-KE-UI.md). Tóm tắt: một cửa sổ không viền. Ray trái 64px có ba chỗ đang sửa, lịch sử, ổ chung, rồi ngôn ngữ. Thanh trên có tên thư mục, nhánh hiện tại, lấy về và đẩy kèm hai con số. Người sửa nằm cạnh ô tóm tắt. Tạo bản gốc và ghép chỉ hiện khi thư mục đang mở chưa có lịch sử.
 
 Hộp thoại: chọn file bỏ qua, ghép máy, xem trước lúc lấy về, khoá đang giữ, ghi đè một ổ, nhánh, file trùng khi gộp.
 

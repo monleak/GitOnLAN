@@ -66,7 +66,16 @@ pub fn detail_text(row: &HistoryRow) -> String {
 }
 
 pub fn list(ctx: &Ctx, share_oids: &[(String, String)]) -> Result<Vec<HistoryRow>, AppError> {
-    let commits = git::read_log(&ctx.git, "", Some(2000), false)?;
+    list_range(ctx, "", share_oids)
+}
+
+/// `range` rỗng là nhánh đang đứng. Ref của một ổ là lịch sử `main` đã đọc về máy.
+pub fn list_range(
+    ctx: &Ctx,
+    range: &str,
+    share_oids: &[(String, String)],
+) -> Result<Vec<HistoryRow>, AppError> {
+    let commits = git::read_log(&ctx.git, range, Some(2000), false)?;
     let branches = branch_tips(ctx)?;
     let mut rows = Vec::new();
     for commit in commits {

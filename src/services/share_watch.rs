@@ -248,9 +248,7 @@ fn from_folder(share: &str, host: String, lock: Option<LockInfo>) -> ShareSnapsh
         FolderState::Missing => blank(share, host, Presence::Missing, lock),
         FolderState::Denied => blank(share, host, Presence::Denied, lock),
         FolderState::Occupied => with_relation(share, host, lock, Relation::Occupied),
-        FolderState::Empty | FolderState::Repo => {
-            with_relation(share, host, lock, Relation::Empty)
-        }
+        FolderState::Empty | FolderState::Repo => with_relation(share, host, lock, Relation::Empty),
         FolderState::Unknown => blank(share, host, Presence::Failed, lock),
     }
 }

@@ -24,7 +24,6 @@ pub struct Session {
 
 pub struct Slots {
     pub missing: AtomicBool,
-    pub prompt: Mutex<Prompt>,
     pub watch: Mutex<Option<Watch>>,
     pub watch_gen: AtomicU64,
     pub outcomes: Mutex<Vec<(String, crate::model::ShareOutcome)>>,
@@ -32,12 +31,6 @@ pub struct Slots {
     pub preview: Mutex<Option<PullPreview>>,
     pub overwrite: Mutex<Option<OverwritePlan>>,
     pub lock_clock: Mutex<LockClock>,
-}
-
-pub enum Prompt {
-    None,
-    GitFile,
-    Nested(PathBuf),
 }
 
 pub struct LockClock {
@@ -48,13 +41,12 @@ pub struct LockClock {
 
 impl Session {
     pub fn open(ctx: Arc<Ctx>) -> Self {
-        let (missing, prompt) = open_saved(&ctx);
+        let missing = open_saved(&ctx);
         Self {
             ctx,
             gate: Gate::new(),
             slots: Arc::new(Slots {
                 missing: AtomicBool::new(missing),
-                prompt: Mutex::new(prompt),
                 watch: Mutex::new(None),
                 watch_gen: AtomicU64::new(0),
                 outcomes: Mutex::new(Vec::new()),
@@ -71,24 +63,22 @@ impl Session {
     }
 }
 
-fn open_saved(ctx: &Ctx) -> (bool, Prompt) {
+fn open_saved(ctx: &Ctx) -> bool {
     let path = ctx.read_settings().project_path;
     if path.is_empty() {
-        return (false, Prompt::None);
+        return false;
     }
     let path = PathBuf::from(path);
     if !path.is_dir() {
-        return (true, Prompt::None);
+        return true;
     }
     match project::classify(&ctx.git, &path) {
-        Ok(FolderKind::GitFile) => (false, Prompt::GitFile),
-        Ok(FolderKind::InsideRepo { root }) => (false, Prompt::Nested(root)),
+        Ok(FolderKind::GitFile) | Ok(FolderKind::InsideRepo { .. }) => false,
         Ok(_) => {
             let _ = project::bind(ctx, &path);
-            // Lần ghép dở được nối lại ở commands::try_resume_attach sau khi Session sẵn sàng.
-            (false, Prompt::None)
+            false
         }
-        Err(_) => (false, Prompt::None),
+        Err(_) => false,
     }
 }
 
@@ -145,6 +135,8 @@ pub struct ConflictNote {
     pub path: String,
     pub binary: bool,
     pub group: Option<String>,
+    pub stage2: bool,
+    pub stage3: bool,
 }
 
 impl Gate {
@@ -195,6 +187,8 @@ impl Gate {
                         path: file.path.clone(),
                         binary: file.binary,
                         group: file.group.clone(),
+                        stage2: file.stage2,
+                        stage3: file.stage3,
                     })
                     .collect(),
             },
